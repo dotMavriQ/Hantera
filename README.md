@@ -16,8 +16,8 @@ Hantera is an invite-only web app for one household. It runs on [Laravel for Rus
 You'll need Docker with Compose v2, OpenSSL and a shell. The first build compiles Rust from source. Run these commands once in a fresh checkout.
 
 ```sh
-git clone https://github.com/dotMavriQ/hantera3.git
-cd hantera3
+git clone https://github.com/dotMavriQ/Hantera.git
+cd Hantera
 umask 077
 sed "s|^APP_KEY=.*|APP_KEY=base64:$(openssl rand -base64 32)|" .env.example > .env
 docker compose up -d --build --wait
@@ -75,6 +75,10 @@ npm ci
 npx playwright install chromium firefox
 npx playwright test
 ```
+
+## Contributing
+
+[Report a bug or suggest a feature](https://github.com/dotMavriQ/Hantera/issues), or read the [contribution guide](CONTRIBUTING.md) to start working on a change.
 
 ## Licence
 
