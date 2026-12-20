@@ -1,0 +1,19 @@
+name: Tests
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: rustup update stable && rustup default stable
+      - run: cargo test --locked
+      - run: cargo build --locked
+      - run: sudo apt-get update && sudo apt-get install -y sqlite3
+      - run: npm ci && npx playwright install --with-deps chromium firefox
+        working-directory: e2e
+      - run: npx playwright test
+        working-directory: e2e
