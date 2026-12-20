@@ -1,0 +1,20 @@
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#fbf1c7" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#282828" media="(prefers-color-scheme: dark)">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Hantera">
+  {# htmx without eval, without injected <style>, without a history snapshot cache (a back
+     navigation always shows fresh data), and only ever talking to this site. #}
+  <meta name="htmx-config" content='{"allowEval":false,"allowScriptTags":false,"includeIndicatorStyles":false,"historyCacheSize":0,"refreshOnHistoryMiss":true,"selfRequestsOnly":true,"defaultSwapStyle":"outerHTML","timeout":15000}'>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/static/icons/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="icon" href="/static/icons/favicon-64.png" sizes="64x64" type="image/png">
+  <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="/static/app.css?v={{ v }}">
+  <script src="/static/js/htmx.min.js?v={{ v }}" defer></script>
+  <script src="/static/js/sortable.min.js?v={{ v }}" defer></script>
+  <script src="/static/js/app.js?v={{ v }}" defer></script>
+  <script src="/static/js/emoji.js?v={{ v }}" defer></script>

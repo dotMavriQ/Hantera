@@ -1,0 +1,406 @@
+{% macro icon(name, class="size-5") -%}
+<svg class="{{ class }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+{% if name == "check" %}<path d="M20 6 9 17l-5-5"/>
+{% elif name == "plus" %}<path d="M5 12h14"/><path d="M12 5v14"/>
+{% elif name == "minus" %}<path d="M5 12h14"/>
+{% elif name == "repeat" %}<path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/>
+{% elif name == "users" %}<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+{% elif name == "calendar" %}<rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/>
+{% elif name == "trophy" %}<path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/>
+{% elif name == "sun" %}<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>
+{% elif name == "layers" %}<path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/>
+{% elif name == "undo" %}<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/>
+{% elif name == "x" %}<path d="M18 6 6 18"/><path d="m6 6 12 12"/>
+{% elif name == "chevron-down" %}<path d="m6 9 6 6 6-6"/>
+{% elif name == "chevron-left" %}<path d="m15 18-6-6 6-6"/>
+{% elif name == "chevron-right" %}<path d="m9 18 6-6-6-6"/>
+{% elif name == "flame" %}<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>
+{% elif name == "moon" %}<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>
+{% elif name == "zap" %}<path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/>
+{% elif name == "circle-check" %}<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>
+{% elif name == "archive" %}<rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/>
+{% elif name == "sliders" %}<path d="M20 7h-9"/><path d="M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/>
+{% elif name == "list" %}<path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/>
+{% elif name == "link" %}<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
+{% elif name == "gift" %}<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5"/>
+{% elif name == "cart" %}<circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/>
+{% elif name == "trash" %}<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>
+{% elif name == "pencil" %}<path d="M21.17 6.81a1 1 0 0 0-3.99-3.99L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z"/>
+{% elif name == "lock" %}<rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+{% elif name == "corner-down-left" %}<path d="M20 4v7a4 4 0 0 1-4 4H4"/><path d="m9 10-5 5 5 5"/>
+{% elif name == "arrow-up-down" %}<path d="m21 16-4 4-4-4"/><path d="M17 20V4"/><path d="m3 8 4-4 4 4"/><path d="M7 4v16"/>
+{% elif name == "grip" %}<circle cx="9" cy="12" r="1"/><circle cx="9" cy="5" r="1"/><circle cx="9" cy="19" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="15" cy="5" r="1"/><circle cx="15" cy="19" r="1"/>
+{% elif name == "bell" %}<path d="M10.27 21a2 2 0 0 0 3.46 0"/><path d="M3.26 15.33A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.67C19.41 13.96 18 12.5 18 8A6 6 0 0 0 6 8c0 4.5-1.41 5.96-2.74 7.33"/>
+{% elif name == "bell-off" %}<path d="M10.27 21a2 2 0 0 0 3.46 0"/><path d="M17 17H4a1 1 0 0 1-.74-1.67C4.59 13.96 6 12.5 6 8a6 6 0 0 1 .26-1.74"/><path d="M8.67 3.17A6 6 0 0 1 18 8c0 3.2.71 4.83 1.6 5.95"/><path d="m2 2 20 20"/>
+{% elif name == "shield" %}<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/>
+{% elif name == "chart" %}<path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/>
+{% elif name == "clock" %}<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>
+{% elif name == "phone" %}<rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/>
+{% elif name == "key" %}<path d="m15.5 7.5 2.3 2.3a1 1 0 0 0 1.4 0l2.1-2.1a1 1 0 0 0 0-1.4L19 4"/><path d="m21 2-9.6 9.6"/><circle cx="7.5" cy="15.5" r="5.5"/>
+{% elif name == "log-out" %}<path d="m16 17 5-5-5-5"/><path d="M21 12H9"/><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
+{% elif name == "settings" %}<path d="M9.67 4.14a2.34 2.34 0 0 1 4.66 0 2.34 2.34 0 0 0 3.32 1.92 2.34 2.34 0 0 1 2.33 4.03 2.34 2.34 0 0 0 0 3.82 2.34 2.34 0 0 1-2.33 4.03 2.34 2.34 0 0 0-3.32 1.92 2.34 2.34 0 0 1-4.66 0 2.34 2.34 0 0 0-3.32-1.92 2.34 2.34 0 0 1-2.33-4.03 2.34 2.34 0 0 0 0-3.82A2.34 2.34 0 0 1 6.35 6.06a2.34 2.34 0 0 0 3.32-1.92"/><circle cx="12" cy="12" r="3"/>
+{% elif name == "wifi-off" %}<path d="M12 20h.01"/><path d="M8.5 16.43a5 5 0 0 1 7 0"/><path d="M2 8.82a15 15 0 0 1 4.18-2.9"/><path d="M16.68 6.51A15 15 0 0 1 22 8.82"/><path d="M5 12.86a10 10 0 0 1 5.17-2.7"/><path d="M19 12.86a10 10 0 0 0-1.4-1.08"/><path d="m2 2 20 20"/>
+{% elif name == "trending-up" %}<path d="M16 7h6v6"/><path d="m22 7-8.5 8.5-5-5L2 17"/>
+{% elif name == "trending-down" %}<path d="M16 17h6v-6"/><path d="m22 17-8.5-8.5-5 5L2 7"/>
+{% endif %}</svg>
+{%- endmacro %}
+
+{# Small building blocks shared by every page. Import as `ui`. #}
+
+{% macro csrf(token) %}<input type="hidden" name="_token" value="{{ token }}">{% endmacro %}
+
+{% macro avatar(m, size="size-6 text-xs") -%}
+{% if m.avatar is not none %}{% set src = m.avatar %}<img src="{{ src }}" alt="{{ m.name }}" title="{{ m.name }}" class="{{ size }} inline-block shrink-0 rounded-full object-cover" loading="lazy" decoding="async">{% else %}<span class="{{ size }} bg-{{ m.color }} inline-grid shrink-0 place-items-center rounded-full font-bold text-bg" title="{{ m.name }}">{{ m.initial }}</span>{% endif %}
+{%- endmacro %}
+
+{% macro pips(n) -%}
+<span class="flex gap-0.5" aria-label="Difficulty {{ n }} of 5">{% for i in range(1, 6) %}<span class="size-1.5 rounded-full {% if i <= n %}pip-on{% else %}pip{% endif %}"></span>{% endfor %}</span>
+{%- endmacro %}
+
+{% macro emoji_tile(emoji, hue, muted=false) -%}
+<span class="grid size-12 shrink-0 place-items-center rounded-2xl bg-sunken text-[2.15rem] leading-none" aria-hidden="true"><span class="emoji {% if muted %}emoji-muted{% endif %}" style="--hue: {{ hue }}deg">{{ emoji }}</span></span>
+{%- endmacro %}
+
+{% macro sheet_grip() %}<div class="mx-auto mb-2 h-1.5 w-10 rounded-full bg-line-strong" aria-hidden="true"></div>{% endmacro %}
+
+{% macro share_toggle(checked=false, disabled=false, note="") %}
+<label class="mt-4 flex items-center justify-between gap-4 rounded-2xl border border-line bg-surface px-4 py-3 {% if disabled %}opacity-60{% endif %}">
+  <span>
+    <span class="flex items-center gap-2 font-semibold">{{ icon("users", class="size-4") }}Shared with the team</span>
+    <span class="block text-xs text-muted">{% if (note|length == 0) %}Everyone can see it, add to it and tick things off.{% else %}{{ note }}{% endif %}</span>
+  </span>
+  <input type="checkbox" name="shared" value="on" class="peer sr-only" {% if checked %}checked{% endif %} {% if disabled %}disabled{% endif %}>
+  <span class="relative h-7 w-12 shrink-0 rounded-full bg-line-strong transition peer-checked:bg-green peer-focus-visible:ring-2 peer-focus-visible:ring-aqua after:absolute after:left-1 after:top-1 after:size-5 after:rounded-full after:bg-bg after:transition peer-checked:after:translate-x-5" aria-hidden="true"></span>
+</label>
+{% endmacro %}
+
+{% macro toggle(name, label, hint, checked) %}
+<label class="flex items-center justify-between gap-4 px-4 py-3">
+  <span class="min-w-0">
+    <span class="block text-sm font-semibold">{{ label }}</span>
+    <span class="block text-xs text-muted">{{ hint }}</span>
+  </span>
+  <input type="checkbox" name="{{ name }}" value="on" class="peer sr-only" {% if checked %}checked{% endif %}>
+  <span class="relative h-7 w-12 shrink-0 rounded-full bg-line-strong transition peer-checked:bg-green peer-focus-visible:ring-2 peer-focus-visible:ring-aqua after:absolute after:left-1 after:top-1 after:size-5 after:rounded-full after:bg-bg after:transition peer-checked:after:translate-x-5" aria-hidden="true"></span>
+</label>
+{% endmacro %}
+
+{# The emoji slot with its title field: tap to pick, type or paste any emoji, hold (or
+   right-click, or hold Enter) to tint. Behaviour lives in js/emoji.js. `defaults` is JSON:
+   the emoji shown before one is chosen, keyed by the form's `kind` value or "default". #}
+{% macro emoji_field(prefix, defaults, placeholder, title="", emoji="", hue=0, maxlength=120, autofocus=false, reset=true, tint=true, class="mt-4") %}
+<div class="emoji-picker {{ class }}" data-emoji-picker data-defaults="{{ defaults }}" data-reset="{% if reset %}true{% else %}false{% endif %}" data-tint="{% if tint %}on{% else %}off{% endif %}">
+  <div class="relative flex items-center gap-2.5">
+    <button type="button" class="emoji-slot grid size-[3.6rem] shrink-0 place-items-center rounded-2xl border border-line bg-surface transition active:scale-95" data-emoji-slot aria-haspopup="listbox" aria-expanded="false" aria-controls="{{ prefix }}-emoji-panel" aria-describedby="{{ prefix }}-emoji-hint">
+      <span class="emoji text-[2rem] leading-none" data-emoji-preview style="--hue: {{ hue }}deg">{{ emoji }}</span>
+      <span class="sr-only" data-emoji-name>Emoji: none chosen</span>
+    </button>
+    <span id="{{ prefix }}-emoji-hint" class="sr-only">Press to choose an emoji, or type one. Hold the key or the button to tint it.</span>
+    <input name="title" {% if autofocus %}autofocus{% endif %} required maxlength="{{ maxlength }}" autocomplete="off" enterkeyhint="done" placeholder="{{ placeholder }}" value="{{ title }}" class="min-w-0 flex-1 rounded-2xl border border-line bg-surface px-4 py-3.5 text-lg font-semibold placeholder:font-normal placeholder:text-muted focus:border-line-strong focus:outline-none" data-emoji-title>
+    <div class="tint-pop absolute left-0 top-full z-10 mt-2 w-80 max-w-full rounded-2xl border border-line bg-surface p-3 shadow-sheet" data-tint hidden role="dialog" aria-label="Tint the emoji">
+      <div class="flex items-center gap-3">
+        <span class="emoji text-4xl leading-none" data-tint-preview style="--hue: 0deg"></span>
+        <div class="min-w-0 flex-1">
+          <p class="text-sm font-bold">Tint</p>
+          <p class="text-xs text-muted" data-tint-label>Original colour</p>
+        </div>
+        <button type="button" class="rounded-full border border-line px-3 py-1.5 text-xs font-semibold text-muted active:bg-sunken" data-tint-reset>Reset</button>
+      </div>
+      <div class="tint-track relative mt-3 h-14">
+        <div class="pointer-events-none absolute inset-0 flex items-center justify-between px-[0.4rem]" data-tint-strip aria-hidden="true"></div>
+        <input type="range" min="0" max="359" step="1" value="0" class="tint-range absolute inset-0 h-full w-full" aria-label="Tint" data-tint-range>
+      </div>
+    </div>
+  </div>
+  <input type="hidden" name="emoji" value="{{ emoji }}" data-emoji-value>
+  <input type="hidden" name="emoji_hue" value="{{ hue }}" data-emoji-hue>
+  <div class="-mx-1 mt-1.5 flex items-center gap-1.5 overflow-x-auto p-1 empty:hidden" role="group" aria-label="Suggested emoji" data-emoji-suggest></div>
+  <p class="px-1 text-xs text-muted" data-tint-tip hidden>Tip: hold the emoji to tint it — handy when two cards share one.</p>
+  <div id="{{ prefix }}-emoji-panel" class="mt-2 overflow-hidden rounded-2xl border border-line bg-surface" data-emoji-panel hidden>
+    <div class="p-2">
+      <input type="search" role="combobox" aria-expanded="true" aria-controls="{{ prefix }}-emoji-grid" aria-autocomplete="list" autocomplete="off" enterkeyhint="search" placeholder="Search, or type / paste any emoji" class="w-full rounded-xl border border-line bg-bg px-3.5 py-2.5 text-base placeholder:text-muted focus:border-line-strong focus:outline-none" data-emoji-search>
+    </div>
+    <div class="flex justify-between border-b border-line px-2 pb-1" data-emoji-groups aria-hidden="true"></div>
+    <div id="{{ prefix }}-emoji-grid" role="listbox" aria-label="Emoji" tabindex="-1" class="h-64 overflow-y-auto overscroll-contain px-2 pb-2" data-emoji-grid>
+      <p class="p-4 text-center text-sm text-muted">Loading…</p>
+    </div>
+  </div>
+</div>
+{% endmacro %}
+
+{# A routine or a task: its emoji, the title, one quiet line of context, and the check in thumb reach.
+   Every action targets this card alone (`#card-N`), so nothing else on the page moves under your thumb. #}
+{% macro check_card(c, back="/") %}
+<li id="card-{{ c.id }}" data-id="{{ c.id }}" class="d-{{ c.difficulty }} relative flex flex-wrap items-center gap-3 rounded-card p-3 transition-colors {% if c.state == "done" %}bg-done{% elif c.state == "later" %}bg-sunken{% else %}bg-surface shadow-card{% endif %}">
+  {{ emoji_tile(c.emoji, c.hue, c.muted) }}
+  <button type="button" class="min-w-0 flex-1 text-left" hx-get="/cards/{{ c.id }}/edit?back={{ back }}" hx-target="#card-sheet" hx-swap="innerHTML">
+    <span class="sr-only">Edit: </span>
+    <span class="block font-semibold leading-snug break-words {% if c.state == "done" %}text-muted line-through decoration-2 decoration-green{% elif c.state == "later" %}text-muted{% endif %}" data-card-title>{{ c.title }}</span>
+    <span class="mt-1 flex items-center gap-1.5 text-xs text-muted">
+      {% if c.state == "done" %}{% if c.done_by is not none %}{% set by = c.done_by %}
+        {{ avatar(by, size="size-4 text-[0.55rem]") }}
+        <span class="truncate"><span class="font-semibold text-green">Done</span> · {{ by.name }} {{ c.done_at }}</span>
+      {% endif %}{% else %}
+        {{ pips(c.difficulty) }}
+        {% if c.kind == "task" %}
+          {% if c.due_label is not none %}{% set label = c.due_label %}<span class="inline-flex items-center gap-1 truncate {% if c.due_tone == "overdue" %}font-semibold text-red{% elif c.due_tone == "today" %}font-semibold text-orange{% endif %}">{{ label }}</span>{% else %}<span>No date</span>{% endif %}
+        {% else %}
+          <span class="truncate">{{ c.schedule }}{% if c.state == "later" %} · next {{ c.next }}{% endif %}</span>
+        {% endif %}
+      {% endif %}
+      {% if not (c.subtasks|length == 0) %}<span class="inline-flex shrink-0 items-center gap-1 font-semibold {% if c.sub_done == (c.subtasks|length) %}text-green{% endif %}">{{ icon("list", class="size-3.5") }}{{ c.sub_done }}/{{ (c.subtasks|length) }}</span>{% endif %}
+      {% if c.shared %}<span class="inline-flex shrink-0 items-center" title="Shared with the team">{{ icon("users", class="size-3.5") }}<span class="sr-only">Shared</span></span>{% endif %}
+    </span>
+  </button>
+  {% if c.gained is not none %}{% set g = c.gained %}<span class="pointer-events-none absolute -top-1 right-6 animate-float-up text-sm font-extrabold text-green" aria-hidden="true">+{{ g }}</span>{% endif %}
+  {% if c.can_undo %}
+    <button class="grid size-9 shrink-0 place-items-center rounded-full text-muted active:bg-sunken" hx-post="/cards/{{ c.id }}/undo" hx-target="#card-{{ c.id }}" hx-swap="outerHTML" hx-disabled-elt="this" aria-label="Undo “{{ c.title }}”">{{ icon("undo", class="size-4") }}</button>
+  {% endif %}
+  {% if c.state == "done" %}
+    <span data-done class="check grid size-11 shrink-0 place-items-center rounded-full {% if c.just %}animate-pop{% endif %}" role="img" aria-label="Done">{{ icon("check", class="size-6") }}</span>
+  {% elif c.state == "later" %}
+    <span class="grid size-11 shrink-0 place-items-center rounded-full border-2 border-dashed border-line-strong text-xs font-bold uppercase text-muted" aria-label="Next due {{ c.next }}">{{ c.next_short }}</span>
+  {% elif c.blocked %}
+    <button type="button" class="check blocked relative grid size-11 shrink-0 place-items-center rounded-full" style="--p: {{ c.sub_percent }}" aria-disabled="true"
+            data-blocked="{{ c.sub_left }} subtask{% if c.sub_left != 1 %}s{% endif %} left" aria-controls="subs-{{ c.id }}"
+            aria-label="Can't finish “{{ c.title }}” yet: {{ c.sub_left }} of {{ (c.subtasks|length) }} subtasks left">
+      <span class="grid size-5 place-items-center rounded-full bg-surface text-muted">{{ icon("lock", class="size-3") }}</span>
+    </button>
+  {% else %}
+    <button class="check grid size-11 shrink-0 place-items-center rounded-full {% if not (c.subtasks|length == 0) %}ready{% endif %}" hx-post="/cards/{{ c.id }}/check" hx-target="#card-{{ c.id }}" hx-swap="outerHTML" hx-disabled-elt="this" data-check aria-label="Mark “{{ c.title }}” done"></button>
+  {% endif %}
+  {% if not (c.subtasks|length == 0) %}
+  <details id="subs-{{ c.id }}" class="group basis-full" data-keep-open {% if c.state == "open" and c.sub_done == 0 and (c.subtasks|length) <= 3 %}open{% endif %}>
+    <summary class="ml-[3.75rem] flex cursor-pointer list-none items-center gap-1 text-xs font-semibold text-muted">
+      {% if c.sub_done == (c.subtasks|length) %}All {{ (c.subtasks|length) }} subtasks done{% else %}{{ c.sub_left }} of {{ (c.subtasks|length) }} subtasks left{% endif %}{{ icon("chevron-down", class="size-3.5 transition-transform group-open:rotate-180") }}
+    </summary>
+    <ul class="ml-[3.25rem] mt-1.5 space-y-0.5">
+      {% for s in c.subtasks %}
+      <li>
+        <button type="button" class="flex w-full items-center gap-2.5 rounded-xl px-2 py-1.5 text-left text-sm active:bg-sunken"
+                {% if c.state == "open" %}hx-post="/cards/{{ c.id }}/subtasks/{{ s.id }}" hx-vals='{"done": "{% if s.done %}false{% else %}true{% endif %}"}' hx-target="#card-{{ c.id }}" hx-swap="outerHTML" hx-disabled-elt="this"{% else %}disabled{% endif %}
+                role="checkbox" aria-checked="{% if s.done %}true{% else %}false{% endif %}">
+          <span class="grid size-5 shrink-0 place-items-center rounded-md border-2 {% if s.done %}border-green bg-green text-bg{% else %}border-line-strong{% endif %}" aria-hidden="true">{% if s.done %}{{ icon("check", class="size-3.5") }}{% endif %}</span>
+          <span class="min-w-0 flex-1 truncate {% if s.done %}text-muted line-through decoration-green{% endif %}">{{ s.title }}</span>
+          {% if s.done and c.shared %}{% if s.by is not none %}{% set by = s.by %}<span class="shrink-0 text-xs text-muted">{{ by.name }}</span>{% endif %}{% endif %}
+        </button>
+      </li>
+      {% endfor %}
+    </ul>
+    {% if c.state == "open" %}
+    <form class="ml-[3.25rem] mt-1 flex items-center gap-2.5 rounded-xl px-2 py-1" hx-post="/cards/{{ c.id }}/subtasks" hx-target="#card-{{ c.id }}" hx-swap="outerHTML" data-step-quick>
+      <span class="grid size-5 shrink-0 place-items-center text-muted" aria-hidden="true">{{ icon("plus", class="size-4") }}</span>
+      <input name="title" required maxlength="120" autocomplete="off" enterkeyhint="enter" placeholder="Add a step" aria-label="Add a step to “{{ c.title }}”"
+             class="min-w-0 flex-1 bg-transparent py-1 text-sm placeholder:text-muted focus:outline-none" data-step-quick-input="{{ c.id }}">
+    </form>
+    {% endif %}
+  </details>
+  {% endif %}
+</li>
+{% endmacro %}
+
+{# A habit: tap as often as it happens; the count resets at rollover. Taps are counted on the
+   device straight away and sent in one go (js/app.js), so fast tapping never loses one. #}
+{% macro habit_card(c, back="/") %}
+<li id="card-{{ c.id }}" data-id="{{ c.id }}" class="d-{{ c.difficulty }} relative flex items-center gap-3 rounded-card p-3 transition-colors {% if c.state == "capped" %}bg-done{% else %}bg-surface shadow-card{% endif %}">
+  {{ emoji_tile(c.emoji, c.hue) }}
+  <button type="button" class="min-w-0 flex-1 text-left" hx-get="/cards/{{ c.id }}/edit?back={{ back }}" hx-target="#card-sheet" hx-swap="innerHTML">
+    <span class="sr-only">Edit: </span>
+    <span class="block font-semibold leading-snug break-words" data-card-title>{{ c.title }}</span>
+    <span class="mt-1 flex items-center gap-1.5 text-xs text-muted">
+      {% if c.cap is not none %}{% set cap = c.cap %}
+        <span class="flex gap-0.5" aria-hidden="true">{% for on in c.cap_pips %}<span class="h-1.5 w-2.5 rounded-full {% if on %}pip-on{% else %}pip{% endif %}"></span>{% endfor %}</span>
+        <span>{% if c.state == "capped" %}<span class="font-semibold text-green">All {{ cap }} done</span>{% else %}{{ c.count }} of {{ cap }}{% endif %}</span>
+      {% else %}
+        {{ pips(c.difficulty) }}<span>{% if c.count == 0 %}Not yet today{% elif c.count == 1 %}Once today{% else %}{{ c.count }}× today{% endif %}</span>
+      {% endif %}
+      {% if c.shared %}<span class="inline-flex shrink-0 items-center" title="Shared with the team">{{ icon("users", class="size-3.5") }}<span class="sr-only">Shared</span></span>{% endif %}
+    </span>
+  </button>
+  {% if c.gained is not none %}{% set g = c.gained %}<span class="pointer-events-none absolute -top-1 right-6 animate-float-up text-sm font-extrabold text-green" aria-hidden="true">+{{ g }}</span>{% endif %}
+  {% if c.can_undo %}
+    <button class="grid size-9 shrink-0 place-items-center rounded-full text-muted active:bg-sunken" hx-post="/cards/{{ c.id }}/undo" hx-target="#card-{{ c.id }}" hx-swap="outerHTML" hx-disabled-elt="this" aria-label="Take one back from “{{ c.title }}”">{{ icon("minus", class="size-4") }}</button>
+  {% endif %}
+  <button class="tap relative grid size-12 shrink-0 place-items-center rounded-2xl" data-habit="{{ c.id }}" data-count="{{ c.count }}" {% if c.cap is not none %}{% set cap = c.cap %}data-cap="{{ cap }}"{% endif %} {% if c.state == "capped" %}disabled aria-label="“{{ c.title }}” is capped for today"{% else %}aria-label="Count “{{ c.title }}”, {{ c.count }} so far"{% endif %}>
+    {% if c.count > 0 %}<span class="text-lg font-extrabold tabular-nums {% if c.just %}animate-pop{% endif %}" data-habit-count>{{ c.count }}</span>{% else %}<span data-habit-count hidden>0</span>{{ icon("plus", class="size-6") }}{% endif %}
+    {% if c.count > 0 and c.state != "capped" %}<span class="absolute -right-1 -top-1 grid size-5 place-items-center rounded-full bg-surface shadow-card">{{ icon("plus", class="size-3") }}</span>{% endif %}
+  </button>
+</li>
+{% endmacro %}
+
+{# A Today section header. The pill on the right: tap flips the order, hold (or right-click,
+   or hold Enter) picks how to sort. In Custom there's nothing to flip, so a tap opens the menu. #}
+{% macro section(s, done, total) %}
+<div class="mb-2 mt-7 flex items-center justify-between gap-3 px-1">
+  <h2 class="text-sm font-bold uppercase tracking-wider text-muted">{{ s.title }}</h2>
+  <div class="flex items-center gap-2">
+    {% if total > 0 %}<span class="text-xs font-semibold tabular-nums text-muted" id="count-{{ s.kind }}">{{ done }} / {{ total }}</span>{% endif %}
+    <button type="button" class="inline-flex items-center gap-1 rounded-full border border-line px-2 py-1 text-[0.7rem] font-bold text-muted active:bg-sunken"
+            {% if s.flip is not none %}{% set flip = s.flip %}hx-post="/cards/sort" hx-vals='{"kind": "{{ s.kind }}", "mode": "{{ flip }}"}' hx-target="#today" hx-swap="outerHTML"{% else %}popovertarget="sort-{{ s.kind }}"{% endif %}
+            data-hold-open="sort-{{ s.kind }}"
+            aria-label="{{ s.title }} sorted {{ s.label }}.{% if (s.flip is not none) %} Tap to reverse.{% endif %} Hold for other ways to sort.">
+      {% if s.mode == "custom" %}{{ icon("grip", class="size-3") }}{% else %}{{ icon("arrow-up-down", class="size-3") }}{% endif %}{{ s.label }}
+    </button>
+  </div>
+</div>
+<div id="sort-{{ s.kind }}" popover="manual" class="sort-menu w-72 rounded-2xl border border-line bg-surface p-2 text-fg shadow-sheet" aria-label="Sort {{ s.title }}">
+  <p class="px-2 pb-1 pt-1 text-xs font-bold uppercase tracking-wider text-muted">Sort {{ s.title }}</p>
+  {% for o in s.options %}
+  <button type="button" class="flex w-full items-center gap-3 rounded-xl px-2 py-2.5 text-left active:bg-sunken {% if o.current %}bg-sunken{% endif %}" aria-pressed="{% if o.current %}true{% else %}false{% endif %}"
+          hx-post="/cards/sort" hx-vals='{"kind": "{{ s.kind }}", "mode": "{{ o.mode }}"}' hx-target="#today" hx-swap="outerHTML">
+    <span class="flex-1"><span class="block text-sm font-bold">{{ o.label }}</span><span class="block text-xs text-muted">{{ o.hint }}</span></span>
+    {% if o.current %}{{ icon("check", class="size-4 text-green") }}{% endif %}
+  </button>
+  {% endfor %}
+  {% if (s.flip is not none) %}<p class="px-2 pb-1 pt-2 text-xs text-muted">Tip: tap the pill to reverse the order.</p>{% else %}<p class="px-2 pb-1 pt-2 text-xs text-muted">Drag cards, or Alt + ↑/↓, to arrange them.</p>{% endif %}
+</div>
+{% endmacro %}
+
+{# The fields of a card, for a new card (f.mode == "new") or an edit. `f` is views::today::CardFormView. #}
+{% macro card_fields(f) %}
+    {% if f.mode == "new" %}
+    <fieldset class="mt-2 grid grid-cols-3 gap-1 rounded-2xl bg-sunken p-1 text-sm font-bold text-muted">
+      <legend class="sr-only">Kind</legend>
+      {% for k in ["routine", "habit", "task"] %}
+      <label class="seg"><input type="radio" name="kind" value="{{ k }}" class="sr-only" {% if f.kind == k %}checked{% endif %}><span class="block rounded-xl py-2 text-center capitalize transition">{{ k }}</span></label>
+      {% endfor %}
+    </fieldset>
+    {% else %}
+    <input type="radio" name="kind" value="{{ f.kind }}" checked hidden>
+    {% endif %}
+    <p class="mt-2 px-1 text-xs text-muted">
+      <span class="for-routine">Repeats on a schedule. Done once per due day.</span>
+      <span class="for-habit">Tap it every time it happens. Counts reset at rollover.</span>
+      <span class="for-task">A one-off. Gone once it's done.</span>
+    </p>
+
+    {{ emoji_field("card-" ~ f.mode, f.emoji_defaults, "What needs doing?", title=f.title, emoji=f.emoji, hue=f.hue, autofocus=f.mode == "new", reset=f.mode == "new") }}
+
+    <fieldset class="mt-5">
+      <legend class="px-1 text-xs font-bold uppercase tracking-wider text-muted">Difficulty · points</legend>
+      <div class="mt-2 grid grid-cols-5 gap-2">
+        {% for d in [(1, "Trivial"), (2, "Easy"), (3, "Medium"), (4, "Hard"), (5, "Epic")] %}
+        <label class="diff d-{{ d[0] }}"><input type="radio" name="difficulty" value="{{ d[0] }}" class="sr-only" {% if d[0] == f.difficulty %}checked{% endif %}><span class="flex flex-col items-center rounded-2xl border border-line bg-surface py-2 transition"><span class="text-lg font-extrabold leading-tight">{{ d[0] }}</span><span class="text-[0.65rem] font-semibold">{{ d[1] }}</span></span></label>
+        {% endfor %}
+      </div>
+    </fieldset>
+
+    <div class="for-routine mt-5">
+      <p class="px-1 text-xs font-bold uppercase tracking-wider text-muted">Repeats</p>
+      <div class="mt-2 flex flex-wrap gap-2 text-sm font-semibold">
+        {% for r in [("daily", "Every day"), ("weekdays", "Weekdays"), ("weekly", "Weekly"), ("biweekly", "Every other week"), ("monthly", "Monthly"), ("custom", "Custom…")] %}
+        <label class="chip"><input type="radio" name="repeat" value="{{ r[0] }}" class="sr-only" {% if f.repeat == r[0] %}checked{% endif %}><span class="block rounded-full border border-line bg-surface px-3.5 py-2 transition">{{ r[1] }}</span></label>
+        {% endfor %}
+      </div>
+      <div class="for-custom mt-3 flex items-center gap-2 text-sm font-semibold">
+        <span>Every</span>
+        <input type="number" name="interval" value="{{ f.interval }}" min="1" max="99" inputmode="numeric" aria-label="How many" class="w-16 rounded-xl border border-line bg-surface px-3 py-2 text-center">
+        <select name="unit" aria-label="Unit" class="rounded-xl border border-line bg-surface px-3 py-2">
+          {% for u in [("day", "days"), ("week", "weeks"), ("month", "months")] %}<option value="{{ u[0] }}" {% if f.unit == u[0] %}selected{% endif %}>{{ u[1] }}</option>{% endfor %}
+        </select>
+      </div>
+      <fieldset class="for-weekdays mt-3">
+        <legend class="sr-only">On these days</legend>
+        <div class="grid grid-cols-7 gap-1.5 text-sm font-bold">
+          {% for w in [("mon", "M", "Monday"), ("tue", "T", "Tuesday"), ("wed", "W", "Wednesday"), ("thu", "T", "Thursday"), ("fri", "F", "Friday"), ("sat", "S", "Saturday"), ("sun", "S", "Sunday")] %}
+          <label class="chip"><input type="checkbox" name="weekdays" value="{{ w[0] }}" class="sr-only" aria-label="{{ w[2] }}" {% if w[0] in f.weekdays %}checked{% endif %}><span class="grid aspect-square place-items-center rounded-full border border-line bg-surface transition" title="{{ w[2] }}">{{ w[1] }}</span></label>
+          {% endfor %}
+        </div>
+      </fieldset>
+      <label class="mt-3 flex items-center justify-between rounded-2xl border border-line bg-surface px-4 py-2.5 text-sm font-semibold">
+        <span>Starting</span>
+        <input type="date" name="start_on" value="{{ f.start_on }}" class="bg-transparent text-right">
+      </label>
+    </div>
+
+    <div class="for-task mt-5">
+      <p class="px-1 text-xs font-bold uppercase tracking-wider text-muted">Due</p>
+      <div class="mt-2 flex flex-wrap gap-2 text-sm font-semibold">
+        {% for q in [("", "No date"), ("0", "Today"), ("1", "Tomorrow"), ("7", "In a week")] %}
+        <label class="chip"><input type="radio" name="due_in" value="{{ q[0] }}" class="sr-only" {% if loop.first and (f.due_on|length == 0) %}checked{% endif %}><span class="block rounded-full border border-line bg-surface px-3.5 py-2 transition">{{ q[1] }}</span></label>
+        {% endfor %}
+        <input type="date" name="due_on" value="{{ f.due_on }}" aria-label="Pick a date" class="rounded-full border border-line bg-surface px-3.5 py-2">
+      </div>
+    </div>
+    {# Subtasks (tasks only): real rows. Enter adds the next, Backspace on an empty row removes it,
+       Alt+↑/↓ or the handle reorders, pasting several lines makes several rows. js/app.js #}
+    <div class="for-task mt-5" data-steps>
+      <input type="hidden" name="sub_editor" value="1">
+      <p class="px-1 text-xs font-bold uppercase tracking-wider text-muted" id="steps-label-{{ f.mode }}">Subtasks</p>
+      <ul class="mt-2 space-y-1.5" data-step-list aria-labelledby="steps-label-{{ f.mode }}">
+        {% for s in f.steps %}{{ step_row(s.id, s.title, s.done) }}{% endfor %}
+      </ul>
+      <label class="mt-1.5 flex items-center gap-2 rounded-2xl border border-dashed border-line-strong bg-surface/50 py-1 pl-3 pr-1 focus-within:border-solid focus-within:border-line-strong">
+        {{ icon("plus", class="size-4 shrink-0 text-muted") }}
+        <input type="text" maxlength="2000" autocomplete="off" enterkeyhint="enter" placeholder="Add a subtask" aria-label="Add a subtask" data-step-add
+               class="min-w-0 flex-1 bg-transparent py-2 text-sm placeholder:text-muted focus:outline-none">
+      </label>
+      <p class="mt-1.5 px-1 text-xs text-muted">The task can be checked off once every subtask is done.</p>
+      <template data-step-template>{{ step_row("", "", false) }}</template>
+    </div>
+
+    {% if f.can_share %}
+    {{ share_toggle(checked=f.shared, note="Anyone can tick it off. Points go to whoever does.") }}
+    {% else %}
+    {{ share_toggle(checked=f.shared, disabled=true, note=f.share_note) }}
+    {% endif %}
+
+    <details class="group mt-3" {% if f.mode == "edit" %}open{% endif %}>
+      <summary class="flex cursor-pointer list-none items-center gap-2 px-1 py-2 text-sm font-semibold text-muted">{{ icon("sliders", class="size-4") }}Advanced{{ icon("chevron-down", class="size-4 transition-transform group-open:rotate-180") }}</summary>
+      <label class="for-habit mt-1 flex items-center justify-between gap-4 rounded-2xl border border-line bg-surface px-4 py-2.5">
+        <span><span class="block text-sm font-semibold">Daily cap</span><span class="block text-xs text-muted">Stop counting after this many. Blank = no cap.</span></span>
+        <input type="number" name="daily_cap" value="{{ f.daily_cap }}" min="1" max="50" inputmode="numeric" placeholder="—" aria-label="Daily cap" class="w-16 rounded-xl border border-line bg-bg px-3 py-2 text-center">
+      </label>
+      <textarea name="notes" rows="2" maxlength="1000" placeholder="Notes — why this matters, what counts" aria-label="Notes" class="mt-2 w-full rounded-2xl border border-line bg-surface px-4 py-3 text-sm placeholder:text-muted focus:outline-none">{{ f.notes }}</textarea>
+    </details>
+{% endmacro %}
+
+{% macro step_row(id, title, done) %}
+<li class="flex items-center gap-1.5 rounded-2xl border border-line bg-surface py-1 pl-1 pr-1" data-step>
+  <span class="grid size-8 shrink-0 cursor-grab place-items-center text-muted active:cursor-grabbing" data-step-handle aria-hidden="true">{{ icon("grip", class="size-4") }}</span>
+  {% if done %}<span class="grid size-5 shrink-0 place-items-center rounded-md bg-green text-bg" title="Done">{{ icon("check", class="size-3.5") }}<span class="sr-only">Done:</span></span>{% endif %}
+  <input type="hidden" name="sub_id" value="{{ id }}">
+  <input type="text" name="sub_title" value="{{ title }}" maxlength="120" autocomplete="off" enterkeyhint="enter" aria-label="Subtask"
+         class="min-w-0 flex-1 bg-transparent py-1.5 text-sm {% if done %}text-muted line-through decoration-green{% endif %} focus:outline-none">
+  <button type="button" class="grid size-8 shrink-0 place-items-center rounded-xl text-muted active:bg-sunken" data-step-remove aria-label="Remove subtask">{{ icon("x", class="size-4") }}</button>
+</li>
+{% endmacro %}
+
+{# One list item. The circle: tap = got (or back), hold = "couldn't find it, moving on". The text opens the item sheet. #}
+{% macro list_item(i, list_id) %}
+<li id="item-{{ i.id }}" class="flex items-center gap-3 rounded-2xl p-2 pl-3 transition-colors {% if i.state == "got" %}bg-sunken{% elif i.state == "missing" %}bg-surface/60{% else %}bg-surface shadow-card{% endif %}">
+  <button type="button" class="flex min-w-0 flex-1 items-center gap-3 text-left" hx-get="/lists/{{ list_id }}/items/{{ i.id }}" hx-target="#item-sheet" hx-swap="innerHTML" aria-label="Edit “{{ i.title }}”">
+    {% if i.emoji is not none %}{% set e = i.emoji %}<span class="emoji w-8 shrink-0 text-center text-[1.6rem] leading-none {% if i.state != "open" %}emoji-muted{% endif %}" aria-hidden="true">{{ e }}</span>{% endif %}
+    <span class="min-w-0 flex-1">
+      <span class="flex items-baseline gap-2">
+        <span class="truncate font-semibold {% if i.state == "got" %}text-muted line-through decoration-2 decoration-green{% elif i.state == "missing" %}text-muted{% endif %}">{{ i.title }}</span>
+        {% if i.quantity is not none %}{% set q = i.quantity %}<span class="shrink-0 rounded-full bg-sunken px-2 py-0.5 text-xs font-bold tabular-nums">×{{ q }}</span>{% endif %}
+      </span>
+      {% if i.state == "missing" and (i.by is not none) %}
+        <span class="mt-0.5 block truncate text-xs text-yellow">Couldn't find{% if i.by is not none %}{% set by = i.by %} · {{ by.name }}{% endif %} {{ i.at }}</span>
+      {% elif i.state == "got" and (i.by is not none) %}
+        <span class="mt-0.5 block truncate text-xs text-muted">{% if i.by is not none %}{% set by = i.by %}{{ by.name }}{% endif %} {{ i.at }}</span>
+      {% elif i.missed %}
+        <span class="mt-0.5 block truncate text-xs font-semibold text-yellow">Missed last time</span>
+      {% elif i.link_host is not none %}
+        <span class="mt-0.5 flex items-center gap-1 truncate text-xs text-muted">{{ icon("link", class="size-3") }}{{ i.link_host }}</span>
+      {% elif i.note is not none %}
+        <span class="mt-0.5 block truncate text-xs text-muted">{{ i.note }}</span>
+      {% endif %}
+    </span>
+  </button>
+  <button type="button" class="state-btn grid size-11 shrink-0 place-items-center rounded-full" data-state="{{ i.state }}"
+          hx-post="/lists/{{ list_id }}/items/{{ i.id }}/state" hx-target="#items" hx-swap="outerHTML" hx-disabled-elt="this"
+          hx-vals='{"state": "{{ i.tap_state }}"}'
+          data-hold-url="/lists/{{ list_id }}/items/{{ i.id }}/state"
+          data-hold-vals='{"state": "{{ i.hold_state }}"}'
+          aria-label="{% if i.state == "got" %}Put “{{ i.title }}” back on the list{% else %}Got “{{ i.title }}”{% endif %}"
+          aria-description="{% if i.state == "missing" %}Hold to put it back on the list{% else %}Hold if you couldn't find it{% endif %}">
+    {% if i.state == "got" %}{{ icon("check", class="size-5") }}{% elif i.state == "missing" %}<span class="relative z-[1] text-sm font-black" aria-hidden="true">?</span>{% endif %}
+  </button>
+</li>
+{% endmacro %}
+
+{% macro tab(href, label, icon_name, active, hold="") %}
+<li><a href="{{ href }}" class="flex flex-col items-center gap-0.5 rounded-xl py-1.5 transition-colors {% if active == label %}text-fg{% endif %}" {% if active == label %}aria-current="page"{% endif %}{% if not (hold|length == 0) %} data-hold-open="{{ hold }}" aria-describedby="tab-hold-hint"{% endif %}>{{ icon(icon_name, class="size-6") }}{{ label }}</a></li>
+{% endmacro %}

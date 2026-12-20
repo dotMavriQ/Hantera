@@ -1,0 +1,5 @@
+{% import "macros.ui" as ui %}{% set oob = true %}
+{% if c.kind == "habit" %}{{ ui.habit_card(c) }}{% else %}{{ ui.check_card(c) }}{% endif %}
+{% include "today._summary" %}
+{% if c.kind == "routine" %}<span id="count-routine" hx-swap-oob="true" class="text-xs font-semibold tabular-nums text-muted">{{ (t.routines.done|length) }} / {{ (t.routines.due|length) + (t.routines.done|length) }}</span>{% endif %}
+{% if c.kind == "task" %}<span id="count-task" hx-swap-oob="true" class="text-xs font-semibold tabular-nums text-muted">{{ (t.tasks.done|length) }} / {{ (t.tasks.open|length) + (t.tasks.done|length) }}</span>{% endif %}

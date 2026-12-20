@@ -1,0 +1,27 @@
+{% extends "auth._layout" %}
+{% block title %}Sign in · Hantera{% endblock %}
+{% block content %}
+<form method="post" action="/login" class="rounded-card bg-surface p-5 shadow-card">{{ csrf_field() }}
+  <input type="hidden" name="next" value="{{ next }}">
+  {% if notice is not none %}{% set n = notice %}<p class="mb-4 rounded-2xl bg-green/10 px-4 py-3 text-sm font-semibold text-green" role="status">{{ n }}</p>{% endif %}
+  {% if error is not none %}{% set e = error %}<p class="mb-4 rounded-2xl bg-red/10 px-4 py-3 text-sm font-semibold text-red" role="alert">{{ e }}</p>{% endif %}
+  <label class="block">
+    <span class="px-1 text-xs font-bold uppercase tracking-wider text-muted">Email</span>
+    <input name="email" type="email" value="{{ email }}" required autocomplete="username" inputmode="email" autocapitalize="none" spellcheck="false" {% if (email|length == 0) %}autofocus{% endif %}
+           class="mt-1 w-full rounded-2xl border border-line bg-bg px-4 py-3.5 text-base font-semibold focus:border-line-strong focus:outline-none">
+  </label>
+  <label class="mt-4 block">
+    <span class="flex items-baseline justify-between px-1">
+      <span class="text-xs font-bold uppercase tracking-wider text-muted">Password</span>
+      <a href="/forgot" class="text-xs font-semibold text-muted underline-offset-2 hover:underline">Forgot it?</a>
+    </span>
+    <span class="relative mt-1 block">
+      <input name="password" type="password" required autocomplete="current-password" {% if not (email|length == 0) %}autofocus{% endif %} data-password
+             class="w-full rounded-2xl border border-line bg-bg py-3.5 pl-4 pr-20 text-base font-semibold focus:border-line-strong focus:outline-none">
+      <button type="button" data-show-password class="absolute right-2 top-1/2 -translate-y-1/2 rounded-xl px-3 py-1.5 text-xs font-bold text-muted active:bg-sunken" aria-pressed="false">Show</button>
+    </span>
+  </label>
+  <button class="mt-5 w-full rounded-2xl bg-fg py-4 text-base font-extrabold text-bg transition active:scale-[0.98]">Sign in</button>
+</form>
+<p class="mt-6 text-center text-xs text-muted">Hantera is invite-only. Ask whoever runs it for an invite.</p>
+{% endblock %}

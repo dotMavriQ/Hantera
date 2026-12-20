@@ -1,0 +1,55 @@
+{% set oob = false %}
+<main id="today" data-day="{{ t.date }}">
+  <header class="flex items-start justify-between gap-4 pt-2">
+    <div>
+      <p class="text-sm font-semibold text-muted">{{ t.date }}</p>
+      <h1 class="text-4xl font-extrabold tracking-tight">{{ t.weekday }}</h1>
+    </div>
+    <button type="button" class="relative mt-1 rounded-full ring-2 ring-line ring-offset-2 ring-offset-bg transition active:scale-95" hx-get="/me/photo" hx-target="#photo-sheet" hx-swap="innerHTML" aria-label="Signed in as {{ shell.me.name }}. Change your photo">{{ ui.avatar(shell.me, size="size-10 text-base") }}</button>
+  </header>
+
+  {% include "today._summary" %}
+
+  {% if not (t.routines.due|length == 0) or not (t.routines.done|length == 0) %}
+  {{ ui.section(t.sort_routine, (t.routines.done|length), (t.routines.due|length) + (t.routines.done|length)) }}
+  <ul class="space-y-2" data-sortable="routine">
+    {% for c in t.routines.due %}{{ ui.check_card(c) }}{% endfor %}
+    {% for c in t.routines.done %}{{ ui.check_card(c) }}{% endfor %}
+  </ul>
+  {% endif %}
+
+  {% if not (t.habits|length == 0) %}
+  {{ ui.section(t.sort_habit, 0, 0) }}
+  <ul class="space-y-2" data-sortable="habit">
+    {% for c in t.habits %}{{ ui.habit_card(c) }}{% endfor %}
+  </ul>
+  {% endif %}
+
+  {% if not (t.tasks.open|length == 0) or not (t.tasks.done|length == 0) %}
+  {{ ui.section(t.sort_task, (t.tasks.done|length), (t.tasks.open|length) + (t.tasks.done|length)) }}
+  <ul class="space-y-2" data-sortable="task">
+    {% for c in t.tasks.open %}{{ ui.check_card(c) }}{% endfor %}
+    {% for c in t.tasks.done %}{{ ui.check_card(c) }}{% endfor %}
+  </ul>
+  {% endif %}
+
+  {% if not (t.routines.later|length == 0) %}
+  <details class="group mt-7" {% if t.expand_later %}open{% endif %}>
+    <summary class="flex cursor-pointer list-none items-center justify-between px-1 py-1 text-sm font-bold uppercase tracking-wider text-muted">
+      <span class="inline-flex items-center gap-2">{{ ui.icon("moon", class="size-4") }}Not today</span>
+      <span class="inline-flex items-center gap-1 text-xs tabular-nums">{{ (t.routines.later|length) }}{{ ui.icon("chevron-down", class="size-4 transition-transform group-open:rotate-180") }}</span>
+    </summary>
+    <ul class="mt-2 space-y-2">
+      {% for c in t.routines.later %}{{ ui.check_card(c) }}{% endfor %}
+    </ul>
+  </details>
+  {% endif %}
+
+  {% if (t|length == 0) %}
+  <div class="mt-16 text-center">
+    <p class="text-5xl">🌱</p>
+    <p class="mt-4 text-lg font-bold">A clean slate</p>
+    <p class="mt-1 text-sm text-muted">Tap <span class="font-bold">+</span> to add your first routine, habit or task.</p>
+  </div>
+  {% endif %}
+</main>

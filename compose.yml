@@ -1,0 +1,27 @@
+x-app: &app
+  image: hantera:local
+  build: .
+  restart: unless-stopped
+  env_file: .env
+  environment:
+    APP_KEY: ${APP_KEY:?Generate APP_KEY in .env first}
+    TZ: ${TZ:-UTC}
+  volumes:
+    - data:/data
+
+services:
+  web:
+    <<: *app
+    ports:
+      - "127.0.0.1:5150:5150"
+  scheduler:
+    <<: *app
+    command: ["schedule:work"]
+    healthcheck:
+      disable: true
+    depends_on:
+      web:
+        condition: service_healthy
+
+volumes:
+  data:

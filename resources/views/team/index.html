@@ -1,0 +1,36 @@
+{% extends "base" %}
+{% import "macros.ui" as ui %}
+{% block title %}Team · Hantera{% endblock %}
+{% block content %}
+<header class="flex items-end justify-between pt-2">
+  <div>
+    <p class="text-sm font-semibold text-muted">{{ (members|length) }} people</p>
+    <h1 class="text-4xl font-extrabold tracking-tight">Team</h1>
+  </div>
+  <a href="/settings" class="mb-1 inline-flex items-center gap-1.5 rounded-full border border-line-strong px-4 py-2.5 text-sm font-bold active:bg-sunken">{{ ui.icon("settings", class="size-4") }}Settings</a>
+</header>
+<ul class="mt-6 space-y-2">
+  {% for m in members %}
+  <li class="flex items-center gap-3 rounded-card bg-surface p-3 shadow-card {% if m.id == shell.me.id %}ring-2 ring-line-strong{% endif %}">
+    {% if m.id == shell.me.id %}<button type="button" class="rounded-full transition active:scale-95" hx-get="/me/photo" hx-target="#photo-sheet" hx-swap="innerHTML" aria-label="Change your photo">{{ ui.avatar(m, size="size-10 text-base") }}</button>{% else %}{{ ui.avatar(m, size="size-10 text-base") }}{% endif %}
+    <p class="flex-1 font-bold">{{ m.name }}{% if m.id == shell.me.id %} <span class="text-xs font-semibold text-muted">(you)</span>{% endif %}</p>
+    {% if m.pending %}<span class="rounded-full bg-sunken px-2.5 py-1 text-xs font-semibold text-muted">Invited</span>{% endif %}
+  </li>
+  {% endfor %}
+</ul>
+<h2 class="mb-2 mt-8 px-1 text-sm font-bold uppercase tracking-wider text-muted">Bottom bar</h2>
+<form method="post" action="/team/tab" class="rounded-card bg-surface p-3 shadow-card">
+  {{ ui.csrf(shell.csrf) }}
+  <p class="px-1 text-sm">The second spot shows <span class="font-bold">{{ shell.tab2 }}</span>. You can also hold it down to swap.</p>
+  <div class="mt-3 grid grid-cols-2 gap-1 rounded-2xl bg-sunken p-1 text-sm font-bold text-muted">
+    <button name="tab" value="week" class="flex items-center justify-center gap-2 rounded-xl py-2.5 {% if shell.tab2 == "Week" %}bg-surface text-fg shadow-card{% endif %}" aria-pressed="{% if shell.tab2 == "Week" %}true{% else %}false{% endif %}">{{ ui.icon("trophy", class="size-4") }}Week</button>
+    <button name="tab" value="lists" class="flex items-center justify-center gap-2 rounded-xl py-2.5 {% if shell.tab2 == "Lists" %}bg-surface text-fg shadow-card{% endif %}" aria-pressed="{% if shell.tab2 == "Lists" %}true{% else %}false{% endif %}">{{ ui.icon("list", class="size-4") }}Lists</button>
+  </div>
+</form>
+
+<form method="post" action="/logout" class="mt-8" hx-boost="false">
+  {{ ui.csrf(shell.csrf) }}
+  <button class="w-full rounded-2xl border border-line-strong py-3.5 text-sm font-bold text-muted active:bg-sunken">Sign out</button>
+</form>
+<p class="mt-3 text-center text-xs text-muted">Signed in as {{ shell.me.name }}. New people join by invite.</p>
+{% endblock %}

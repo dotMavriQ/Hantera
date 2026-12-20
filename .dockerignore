@@ -1,0 +1,10 @@
+target
+e2e
+.env
+.env.*
+storage/app/*.sqlite*
+storage/logs
+.cargo/config.local.toml
+.git
+
+*.sqlite*

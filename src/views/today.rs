@@ -1,0 +1,612 @@
+//! Today: the cards due, done and coming, for one person, plus the card sheet's form.
+
+use std::collections::HashMap;
+
+use chrono::{Datelike, Duration, NaiveDate};
+
+use super::Member;
+use crate::{
+    models::User,
+    domain::{day, recurrence::WEEKDAY_KEYS, sort_label, Kind},
+    support::AppResult,
+    repo::{
+        cards::{self, Card, Completion},
+        users,
+    },
+};
+
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct SubtaskView {
+    pub id: i64,
+    pub title: String,
+    pub done: bool,
+    pub by: Option<Member>,
+}
+
+/// One card on Today. `state`: `due`/`open` (tappable), `done`, `later` (not today), `capped`.
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(remote = "Self")]
+pub struct CardView {
+    pub id: i64,
+    pub kind: &'static str,
+    pub title: String,
+    pub emoji: String,
+    pub hue: i64,
+    pub difficulty: i64,
+    pub shared: bool,
+    pub state: &'static str,
+    pub schedule: String,
+    pub next: String,
+    pub next_short: String,
+    pub done_by: Option<Member>,
+    pub done_at: String,
+    pub can_undo: bool,
+    pub count: i64,
+    pub cap: Option<i64>,
+    pub due_label: Option<String>,
+    pub due_tone: &'static str,
+    /// Set on the card that was just checked, so it can pop and show the points it earned.
+    pub just: bool,
+    pub gained: Option<i64>,
+    pub subtasks: Vec<SubtaskView>,
+    pub sub_done: usize,
+    pub sub_percent: usize,
+    sort: (i64, i64),
+    position: i64,
+    due_days: i64,
+}
+
+impl CardView {
+    #[must_use]
+    pub fn sub_left(&self) -> usize {
+        self.subtasks.len() - self.sub_done
+    }
+
+    #[must_use]
+    pub fn blocked(&self) -> bool {
+        !self.subtasks.is_empty() && self.sub_done < self.subtasks.len()
+    }
+
+    #[must_use]
+    pub fn muted(&self) -> bool {
+        self.state == "done" || self.state == "later"
+    }
+
+    /// For the habit's cap pips: which of `0..cap` are filled.
+    #[must_use]
+    pub fn cap_pips(&self) -> Vec<bool> {
+        (0..self.cap.unwrap_or(0)).map(|i| i < self.count).collect()
+    }
+
+    fn base(card: &Card) -> Self {
+        Self {
+            id: card.id,
+            kind: card.kind().as_str(),
+            title: card.title.clone(),
+            emoji: card.emoji().to_string(),
+            hue: card.hue(),
+            difficulty: card.difficulty.clamp(1, 5),
+            shared: card.shared,
+            state: "open",
+            schedule: String::new(),
+            next: String::new(),
+            next_short: String::new(),
+            done_by: None,
+            done_at: String::new(),
+            can_undo: false,
+            count: 0,
+            cap: None,
+            due_label: None,
+            due_tone: "none",
+            just: false,
+            gained: None,
+            subtasks: Vec::new(),
+            sub_done: 0,
+            sub_percent: 0,
+            sort: (0, card.position),
+            position: card.position,
+            due_days: i64::MAX,
+        }
+    }
+
+    fn mark_done(
+        &mut self,
+        c: &Completion,
+        members: &HashMap<i64, Member>,
+        me: i64,
+        tz: chrono_tz::Tz,
+    ) {
+        self.state = "done";
+        self.done_by = members.get(&c.user_id).cloned();
+        self.done_at = day::clock_time(c.created_at, tz);
+        // Only whoever did it can take it back, and only until the day rolls over.
+        self.can_undo = c.user_id == me;
+    }
+}
+
+#[derive(Debug, Default, Clone, serde::Serialize)]
+pub struct Routines {
+    pub due: Vec<CardView>,
+    pub done: Vec<CardView>,
+    pub later: Vec<CardView>,
+}
+
+#[derive(Debug, Default, Clone, serde::Serialize)]
+pub struct Tasks {
+    pub open: Vec<CardView>,
+    pub done: Vec<CardView>,
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct SortView {
+    pub kind: &'static str,
+    pub title: &'static str,
+    pub mode: &'static str,
+    pub label: &'static str,
+    pub flip: Option<&'static str>,
+    pub options: Vec<SortOption>,
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct SortOption {
+    pub mode: &'static str,
+    pub label: &'static str,
+    pub hint: &'static str,
+    pub current: bool,
+}
+
+impl SortView {
+    fn new(kind: &'static str, title: &'static str, mode: &'static str) -> Self {
+        let flip = match mode {
+            "done_desc" => Some("done_asc"),
+            "done_asc" => Some("done_desc"),
+            "alpha_asc" => Some("alpha_desc"),
+            "alpha_desc" => Some("alpha_asc"),
+            "due_asc" => Some("due_desc"),
+            "due_desc" => Some("due_asc"),
+            _ => None,
+        };
+        let families: &[&'static str] = if kind == "task" {
+            &["due_asc", "custom", "alpha_asc"]
+        } else {
+            &["custom", "done_desc", "alpha_asc"]
+        };
+        let family = |m: &str| m.split('_').next().unwrap_or(m).to_string();
+        let options = families
+            .iter()
+            .map(|default| {
+                if family(default) == family(mode) {
+                    mode
+                } else {
+                    *default
+                }
+            })
+            .map(|m| SortOption {
+                mode: m,
+                label: sort_label(m).0,
+                hint: sort_label(m).1,
+                current: m == mode,
+            })
+            .collect();
+        Self {
+            kind,
+            title,
+            mode,
+            label: sort_label(mode).0,
+            flip,
+            options,
+        }
+    }
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct Summary {
+    pub done: usize,
+    pub total: usize,
+    pub percent: usize,
+    pub points_today: i64,
+    pub week_points: i64,
+    pub week_rank: usize,
+    pub rollover: String,
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct Today {
+    pub weekday: String,
+    pub date: String,
+    pub routines: Routines,
+    pub habits: Vec<CardView>,
+    pub tasks: Tasks,
+    pub summary: Summary,
+    pub sort_routine: SortView,
+    pub sort_habit: SortView,
+    pub sort_task: SortView,
+    pub expand_later: bool,
+}
+
+impl Today {
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.routines.due.is_empty()
+            && self.routines.done.is_empty()
+            && self.habits.is_empty()
+            && self.tasks.open.is_empty()
+            && self.tasks.done.is_empty()
+    }
+
+    /// The card with this id, wherever it sits.
+    #[must_use]
+    pub fn card(&self, id: i64) -> Option<&CardView> {
+        self.routines
+            .due
+            .iter()
+            .chain(&self.routines.done)
+            .chain(&self.routines.later)
+            .chain(&self.habits)
+            .chain(&self.tasks.open)
+            .chain(&self.tasks.done)
+            .find(|c| c.id == id)
+    }
+
+    /// Open tasks that are due today or overdue.
+    pub fn tasks_due(&self) -> impl Iterator<Item = &CardView> {
+        self.tasks
+            .open
+            .iter()
+            .filter(|t| matches!(t.due_tone, "overdue" | "today"))
+    }
+}
+
+/// What just happened, so the matching card can celebrate.
+#[derive(Debug, Clone, Copy, serde::Serialize)]
+pub struct Just {
+    pub card_id: i64,
+    pub gained: Option<i64>,
+}
+
+/// # Errors
+/// On a database error.
+pub async fn load(
+    me: &User,
+    today: NaiveDate,
+    rollover: &str,
+    just: Option<Just>,
+) -> AppResult<Today> {
+    let tz = me.tz();
+    let team = users::team().await?;
+    let members: HashMap<i64, Member> = team.iter().map(|u| (u.id, Member::from(u))).collect();
+    let all = cards::visible_to(me.id).await?;
+    let ids: Vec<i64> = all.iter().map(|c| c.id).collect();
+    let task_ids: Vec<i64> = all
+        .iter()
+        .filter(|c| c.kind() == Kind::Task)
+        .map(|c| c.id)
+        .collect();
+    let mut conn = laravel::db::begin().await?;
+    let on_today = cards::completions_on(&mut conn, &ids, today).await?;
+    let tasks_ever = cards::completions_ever(&mut conn, &task_ids).await?;
+    let all_subtasks = cards::subtasks_of(&mut conn, &task_ids).await?;
+    // Commit, not drop: Laravel discards a connection whose transaction is dropped open.
+    conn.commit().await?;
+
+    let mut routines = Routines::default();
+    let mut habits = Vec::new();
+    let mut tasks = Tasks::default();
+
+    for card in &all {
+        let counts = |c: &&Completion| c.card_id == Some(card.id) && card.counts(c.user_id, me.id);
+        let mut view = CardView::base(card);
+        if let Some(j) = just.filter(|j| j.card_id == card.id) {
+            view.just = true;
+            view.gained = j.gained;
+        }
+        match card.kind() {
+            Kind::Routine => {
+                view.schedule = card.schedule_label();
+                if let Some(c) = on_today.iter().find(counts) {
+                    view.mark_done(c, &members, me.id, tz);
+                    routines.done.push(view);
+                } else if card.is_due_on(today) {
+                    view.state = "due";
+                    routines.due.push(view);
+                } else {
+                    view.state = "later";
+                    if let Some(next) = card.next_due_after(today) {
+                        view.next = day::relative_day(next, today);
+                        view.next_short = next.format("%a").to_string();
+                        view.sort = ((next - today).num_days(), card.position);
+                    }
+                    routines.later.push(view);
+                }
+            }
+            Kind::Habit => {
+                view.count = on_today.iter().filter(counts).map(|c| c.count).sum();
+                view.cap = card.daily_cap;
+                view.can_undo = on_today
+                    .iter()
+                    .any(|c| c.card_id == Some(card.id) && c.user_id == me.id);
+                view.state = if card.daily_cap.is_some_and(|cap| view.count >= cap) {
+                    "capped"
+                } else {
+                    "open"
+                };
+                habits.push(view);
+            }
+            Kind::Task => {
+                view.subtasks = all_subtasks
+                    .iter()
+                    .filter(|s| s.card_id == card.id)
+                    .map(|s| SubtaskView {
+                        id: s.id,
+                        title: s.title.clone(),
+                        done: s.done,
+                        by: s.done_by.and_then(|u| members.get(&u).cloned()),
+                    })
+                    .collect();
+                view.sub_done = view.subtasks.iter().filter(|s| s.done).count();
+                view.sub_percent = (view.sub_done * 100)
+                    .checked_div(view.subtasks.len())
+                    .unwrap_or(0);
+                match tasks_ever.iter().find(counts) {
+                    // Done on an earlier day: gone from Today (the scheduler files it away).
+                    Some(c) if c.day < today => {}
+                    Some(c) => {
+                        view.mark_done(c, &members, me.id, tz);
+                        tasks.done.push(view);
+                    }
+                    None => {
+                        view.state = "open";
+                        if let Some(due) = card.due_on {
+                            let days = (due - today).num_days();
+                            view.due_label = Some(match days {
+                                d if d < -1 => format!("{} days overdue", -d),
+                                -1 => "Yesterday".to_string(),
+                                _ => day::relative_day(due, today),
+                            });
+                            view.due_tone = match days {
+                                d if d < 0 => "overdue",
+                                0 => "today",
+                                1..=3 => "soon",
+                                _ => "later",
+                            };
+                            view.due_days = days;
+                        }
+                        tasks.open.push(view);
+                    }
+                }
+            }
+        }
+    }
+
+    let prefs = me.prefs();
+    let done = done_counts(me, &all, today).await?;
+    for list in [&mut routines.due, &mut routines.done] {
+        arrange(
+            list,
+            prefs.sort_for("routine"),
+            prefs.order_for("routine"),
+            &done,
+        );
+    }
+    arrange(
+        &mut habits,
+        prefs.sort_for("habit"),
+        prefs.order_for("habit"),
+        &done,
+    );
+    habits.sort_by_key(|c| c.state == "capped");
+    for list in [&mut tasks.open, &mut tasks.done] {
+        arrange(list, prefs.sort_for("task"), prefs.order_for("task"), &done);
+    }
+    routines.later.sort_by_key(|c| c.sort);
+
+    let due_tasks = tasks
+        .open
+        .iter()
+        .filter(|t| matches!(t.due_tone, "overdue" | "today"))
+        .count();
+    let done_n = routines.done.len() + tasks.done.len();
+    let total = done_n + routines.due.len() + due_tasks;
+
+    let week = super::week::load(me, today, 0).await?;
+    let points_today = week
+        .days
+        .iter()
+        .find(|d| d.is_today)
+        .map_or(0, |d| d.points);
+
+    Ok(Today {
+        weekday: today.format("%A").to_string(),
+        date: today.format("%-d %B").to_string(),
+        sort_routine: SortView::new("routine", "Routines", prefs.sort_for("routine")),
+        sort_habit: SortView::new("habit", "Habits", prefs.sort_for("habit")),
+        sort_task: SortView::new("task", "Tasks", prefs.sort_for("task")),
+        expand_later: routines.due.is_empty() && habits.is_empty() && tasks.open.is_empty(),
+        routines,
+        habits,
+        tasks,
+        summary: Summary {
+            done: done_n,
+            total,
+            percent: (done_n * 100).checked_div(total).unwrap_or(0),
+            points_today,
+            week_points: week.board.iter().find(|r| r.is_me).map_or(0, |r| r.points),
+            week_rank: week.board.iter().position(|r| r.is_me).map_or(1, |i| i + 1),
+            rollover: rollover.to_string(),
+        },
+    })
+}
+
+/// How often each card was done in the last 30 days, counted the way Today counts it.
+async fn done_counts(
+    me: &User,
+    all: &[Card],
+    today: NaiveDate,
+) -> AppResult<HashMap<i64, i64>> {
+    let shared: HashMap<i64, bool> = all.iter().map(|c| (c.id, c.shared)).collect();
+    let mut done = HashMap::new();
+    for row in cards::completions_between(today - Duration::days(29), today).await? {
+        let Some(card_id) = row.card_id else { continue };
+        if shared
+            .get(&card_id)
+            .is_some_and(|s| *s || row.user_id == me.id)
+        {
+            *done.entry(card_id).or_insert(0) += row.count;
+        }
+    }
+    Ok(done)
+}
+
+/// Puts one section in order. Ties (and Custom) fall back to the person's own order,
+/// then to the order the cards were made in.
+fn arrange(list: &mut [CardView], mode: &str, order: &[i64], done: &HashMap<i64, i64>) {
+    let custom = |c: &CardView| {
+        order
+            .iter()
+            .position(|id| *id == c.id)
+            .map_or((1, c.position), |i| (0, i64::try_from(i).unwrap_or(0)))
+    };
+    let times = |c: &CardView| done.get(&c.id).copied().unwrap_or(0);
+    let name = |c: &CardView| c.title.to_lowercase();
+    list.sort_by(|a, b| {
+        let by = match mode {
+            "done_desc" => times(b).cmp(&times(a)),
+            "done_asc" => times(a).cmp(&times(b)),
+            "alpha_asc" => name(a).cmp(&name(b)),
+            "alpha_desc" => name(b).cmp(&name(a)),
+            "due_asc" => a.due_days.cmp(&b.due_days),
+            "due_desc" => {
+                (a.due_days == i64::MAX, -a.due_days).cmp(&(b.due_days == i64::MAX, -b.due_days))
+            }
+            _ => std::cmp::Ordering::Equal,
+        };
+        by.then_with(|| custom(a).cmp(&custom(b)))
+    });
+}
+
+// ── The card sheet ───────────────────────────────────────────────────────
+
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct StepRow {
+    pub id: String,
+    pub title: String,
+    pub done: bool,
+}
+
+/// The card sheet's fields: blank for a new card, or filled in from one.
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(remote = "Self")]
+pub struct CardFormView {
+    pub mode: &'static str,
+    pub id: i64,
+    pub kind: &'static str,
+    pub title: String,
+    pub emoji: String,
+    pub hue: i64,
+    pub difficulty: i64,
+    pub notes: String,
+    pub shared: bool,
+    pub can_share: bool,
+    pub owner: String,
+    pub repeat: &'static str,
+    pub interval: u32,
+    pub unit: &'static str,
+    pub weekdays: Vec<&'static str>,
+    pub start_on: String,
+    pub due_on: String,
+    pub daily_cap: String,
+    pub steps: Vec<StepRow>,
+}
+
+impl CardFormView {
+    #[must_use]
+    pub fn blank(today: NaiveDate) -> Self {
+        Self {
+            mode: "new",
+            id: 0,
+            kind: "routine",
+            title: String::new(),
+            emoji: String::new(),
+            hue: 0,
+            difficulty: 2,
+            notes: String::new(),
+            shared: false,
+            can_share: true,
+            owner: String::new(),
+            repeat: "daily",
+            interval: 2,
+            unit: "week",
+            weekdays: vec![WEEKDAY_KEYS[today.weekday().num_days_from_monday() as usize]],
+            start_on: today.format("%Y-%m-%d").to_string(),
+            due_on: String::new(),
+            daily_cap: String::new(),
+            steps: Vec::new(),
+        }
+    }
+
+    #[must_use]
+    pub fn for_card(
+        card: &Card,
+        me: &User,
+        owner: &str,
+        today: NaiveDate,
+        steps: &[cards::Subtask],
+    ) -> Self {
+        let mut f = Self::blank(today);
+        if card.kind() == Kind::Routine {
+            let rule = card.rule().form(card.anchor());
+            f.repeat = rule.repeat;
+            f.interval = rule.interval;
+            f.unit = rule.unit;
+            f.weekdays = rule.weekdays;
+            f.start_on = card.anchor().format("%Y-%m-%d").to_string();
+        }
+        Self {
+            mode: "edit",
+            id: card.id,
+            kind: card.kind().as_str(),
+            title: card.title.clone(),
+            emoji: card.emoji.clone().unwrap_or_default(),
+            hue: card.hue(),
+            difficulty: card.difficulty.clamp(1, 5),
+            notes: card.notes.clone().unwrap_or_default(),
+            shared: card.shared,
+            can_share: card.user_id == me.id,
+            owner: owner.to_string(),
+            due_on: card
+                .due_on
+                .map(|d| d.format("%Y-%m-%d").to_string())
+                .unwrap_or_default(),
+            daily_cap: card.daily_cap.map(|c| c.to_string()).unwrap_or_default(),
+            steps: steps
+                .iter()
+                .map(|s| StepRow {
+                    id: s.id.to_string(),
+                    title: s.title.clone(),
+                    done: s.done,
+                })
+                .collect(),
+            ..f
+        }
+    }
+
+    #[must_use]
+    pub fn share_note(&self) -> String {
+        format!("Only {} can change who sees this card.", self.owner)
+    }
+
+    #[must_use]
+    pub fn has_weekday(&self, key: &str) -> bool {
+        self.weekdays.contains(&key)
+    }
+
+    /// The emoji slot's defaults, as JSON for the picker.
+    #[must_use]
+    pub fn emoji_defaults(&self) -> &'static str {
+        r#"{"routine":"🔁","habit":"✨","task":"📌"}"#
+    }
+}
+
+crate::computed!(CardView { sub_left, blocked, muted, cap_pips });
+
+crate::computed!(CardFormView { share_note, emoji_defaults });

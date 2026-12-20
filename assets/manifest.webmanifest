@@ -1,0 +1,46 @@
+{
+  "id": "/",
+  "name": "Hantera",
+  "short_name": "Hantera",
+  "description": "Routines, habits, tasks and lists — together.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#282828",
+  "theme_color": "#fbf1c7",
+  "shortcuts": [
+    {
+      "name": "New card",
+      "url": "/#new"
+    },
+    {
+      "name": "Lists",
+      "url": "/lists"
+    },
+    {
+      "name": "This week",
+      "url": "/week"
+    }
+  ],
+  "icons": [
+    {
+      "src": "/static/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/static/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/static/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

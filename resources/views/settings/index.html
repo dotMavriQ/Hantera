@@ -1,0 +1,150 @@
+{% extends "base" %}
+{% import "macros.ui" as ui %}
+{% block title %}Settings · Hantera{% endblock %}
+{% block content %}
+<header class="pt-2">
+  <a href="/team" class="-ml-2 inline-flex items-center gap-1 rounded-full px-2 py-1 text-sm font-semibold text-muted active:bg-sunken">{{ ui.icon("chevron-left", class="size-4") }}Team</a>
+  <h1 class="mt-1 text-4xl font-extrabold tracking-tight">Settings</h1>
+</header>
+{% if notice is not none %}{% set n = notice %}<p class="mt-4 rounded-2xl bg-green/10 px-4 py-3 text-sm font-semibold text-green" role="status">{{ n }}</p>{% endif %}
+{% if error is not none %}{% set e = error %}<p class="mt-4 rounded-2xl bg-red/10 px-4 py-3 text-sm font-semibold text-red" role="alert">{{ e }}</p>{% endif %}
+
+{# ── Notifications ── #}
+<h2 id="notifications" class="mb-2 mt-8 flex items-center gap-2 px-1 text-sm font-bold uppercase tracking-wider text-muted">{{ ui.icon("bell", class="size-4") }}Notifications</h2>
+<section class="rounded-card bg-surface p-4 shadow-card" data-push data-key-url="/push/key">
+  <p class="text-sm font-semibold" data-push-status>Checking this device…</p>
+  <p class="mt-1 text-xs text-muted" data-push-hint hidden></p>
+  <div class="mt-3 flex flex-wrap gap-2">
+    <button type="button" class="inline-flex items-center gap-2 rounded-full bg-fg px-4 py-2.5 text-sm font-bold text-bg active:scale-95 transition" data-push-enable hidden>{{ ui.icon("bell", class="size-4") }}Turn on for this device</button>
+    <button type="button" class="inline-flex items-center gap-2 rounded-full border border-line-strong px-4 py-2.5 text-sm font-bold active:bg-sunken" data-push-disable hidden>{{ ui.icon("bell-off", class="size-4") }}Turn off here</button>
+    {% if not (devices|length == 0) %}
+    <button type="button" class="inline-flex items-center gap-2 rounded-full border border-line px-4 py-2.5 text-sm font-semibold text-muted active:bg-sunken" hx-post="/push/test" hx-swap="none" hx-disabled-elt="this">Send a test</button>
+    {% endif %}
+  </div>
+</section>
+
+{% if not (devices|length == 0) %}
+<ul class="mt-2 divide-y divide-line rounded-card bg-surface shadow-card" aria-label="Devices that get notifications">
+  {% for d in devices %}
+  <li class="flex items-center gap-3 px-4 py-3">
+    {{ ui.icon("phone", class="size-5 shrink-0 text-muted") }}
+    <div class="min-w-0 flex-1">
+      <p class="truncate text-sm font-semibold">{{ d.name }}</p>
+      <p class="truncate text-xs {% if d.healthy %}text-muted{% else %}text-yellow{% endif %}">{{ d.status }}</p>
+    </div>
+    <form method="post" action="/push/devices/{{ d.id }}/remove" hx-boost="false">
+      {{ ui.csrf(shell.csrf) }}
+      <button class="rounded-full px-3 py-2 text-xs font-bold text-muted active:bg-sunken" aria-label="Stop notifications to {{ d.name }}">Remove</button>
+    </form>
+  </li>
+  {% endfor %}
+</ul>
+{% endif %}
+
+<form method="post" action="/settings/notifications" class="mt-2 divide-y divide-line rounded-card bg-surface shadow-card" hx-boost="false">
+  {{ ui.csrf(shell.csrf) }}
+  <div class="flex items-center justify-between gap-4 px-4 py-3">
+    <label class="min-w-0 flex-1" for="p-morning"><span class="block text-sm font-semibold">Morning plan</span><span class="block text-xs text-muted">What's due today, once.</span></label>
+    <select name="morning_hour" aria-label="Morning plan time" class="rounded-xl border border-line bg-bg px-2 py-1.5 text-sm">{% for hr in range(5, 13) %}<option value="{{ hr }}" {% if hr == prefs.morning_hour %}selected{% endif %}>{{ "%02d"|format(hr) }}:00</option>{% endfor %}</select>
+    <input id="p-morning" type="checkbox" name="morning" value="on" class="peer sr-only" {% if prefs.morning %}checked{% endif %}>
+    <label for="p-morning" class="relative h-7 w-12 shrink-0 cursor-pointer rounded-full bg-line-strong transition peer-checked:bg-green peer-focus-visible:ring-2 peer-focus-visible:ring-aqua after:absolute after:left-1 after:top-1 after:size-5 after:rounded-full after:bg-bg after:transition peer-checked:after:translate-x-5"><span class="sr-only">Morning plan</span></label>
+  </div>
+  <div class="flex items-center justify-between gap-4 px-4 py-3">
+    <label class="min-w-0 flex-1" for="p-evening"><span class="block text-sm font-semibold">Evening nudge</span><span class="block text-xs text-muted">Only if routines are still open.</span></label>
+    <select name="evening_hour" aria-label="Evening nudge time" class="rounded-xl border border-line bg-bg px-2 py-1.5 text-sm">{% for hr in range(16, 24) %}<option value="{{ hr }}" {% if hr == prefs.evening_hour %}selected{% endif %}>{{ hr }}:00</option>{% endfor %}</select>
+    <input id="p-evening" type="checkbox" name="evening" value="on" class="peer sr-only" {% if prefs.evening %}checked{% endif %}>
+    <label for="p-evening" class="relative h-7 w-12 shrink-0 cursor-pointer rounded-full bg-line-strong transition peer-checked:bg-green peer-focus-visible:ring-2 peer-focus-visible:ring-aqua after:absolute after:left-1 after:top-1 after:size-5 after:rounded-full after:bg-bg after:transition peer-checked:after:translate-x-5"><span class="sr-only">Evening nudge</span></label>
+  </div>
+  {{ ui.toggle("tasks_due", "Tasks due", "In the morning plan, and when one goes overdue.", prefs.tasks_due) }}
+  {{ ui.toggle("list_activity", "Shared lists", "When someone adds to a list you share.", prefs.list_activity) }}
+  {{ ui.toggle("team_activity", "Team activity", "When someone finishes a shared card.", prefs.team_activity) }}
+  {{ ui.toggle("weekly_recap", "Weekly recap", "Sunday evening: the week's scores.", prefs.weekly_recap) }}
+  <div class="flex items-center justify-between gap-3 px-4 py-3">
+    <span class="min-w-0 flex-1"><span class="block text-sm font-semibold">Quiet hours</span><span class="block text-xs text-muted">Nothing is sent in between.</span></span>
+    <select name="quiet_start" aria-label="Quiet from" class="rounded-xl border border-line bg-bg px-2 py-1.5 text-sm">{% for hr in range(0, 24) %}<option value="{{ hr }}" {% if hr == prefs.quiet_start %}selected{% endif %}>{{ hr }}:00</option>{% endfor %}</select>
+    <span class="text-xs text-muted">to</span>
+    <select name="quiet_end" aria-label="Quiet until" class="rounded-xl border border-line bg-bg px-2 py-1.5 text-sm">{% for hr in range(0, 24) %}<option value="{{ hr }}" {% if hr == prefs.quiet_end %}selected{% endif %}>{{ hr }}:00</option>{% endfor %}</select>
+  </div>
+  <div class="p-3"><button class="w-full rounded-2xl bg-fg py-3 text-sm font-extrabold text-bg active:scale-[0.98] transition">Save notification settings</button></div>
+</form>
+
+{% if not (sent|length == 0) %}
+<details class="mt-2 rounded-card bg-surface shadow-card">
+  <summary class="cursor-pointer px-4 py-3 text-xs font-semibold text-muted">Recently sent</summary>
+  <ul class="divide-y divide-line border-t border-line text-sm">
+    {% for s in sent %}
+    <li class="px-4 py-2.5"><p class="flex justify-between gap-2"><span class="truncate font-semibold">{{ s.title }}</span><span class="shrink-0 text-xs text-muted">{{ s.when }}</span></p><p class="truncate text-xs text-muted">{{ s.outcome }}</p></li>
+    {% endfor %}
+  </ul>
+</details>
+{% endif %}
+
+{# ── Time zone ── #}
+<h2 class="mb-2 mt-8 flex items-center gap-2 px-1 text-sm font-bold uppercase tracking-wider text-muted">{{ ui.icon("clock", class="size-4") }}Time zone</h2>
+<form method="post" action="/settings/timezone" class="flex items-center gap-2 rounded-card bg-surface p-3 shadow-card" hx-boost="false">
+  {{ ui.csrf(shell.csrf) }}
+  <select name="timezone" aria-label="Time zone" class="min-w-0 flex-1 rounded-xl border border-line bg-bg px-3 py-2.5 text-sm" data-tz-select>
+    {% for z in zones %}<option value="{{ z }}" {% if z == timezone %}selected{% endif %}>{{ z }}</option>{% endfor %}
+  </select>
+  <button class="rounded-xl bg-fg px-4 py-2.5 text-sm font-bold text-bg">Save</button>
+</form>
+<p class="mt-1.5 px-1 text-xs text-muted" data-tz-hint hidden></p>
+
+{# ── Signed-in devices ── #}
+<h2 class="mb-2 mt-8 flex items-center gap-2 px-1 text-sm font-bold uppercase tracking-wider text-muted">{{ ui.icon("shield", class="size-4") }}Signed in</h2>
+<ul class="divide-y divide-line rounded-card bg-surface shadow-card">
+  {% for s in sessions %}
+  <li class="flex items-center gap-3 px-4 py-3">
+    <div class="min-w-0 flex-1">
+      <p class="truncate text-sm font-semibold">{{ s.name }}{% if s.current %} <span class="text-xs font-semibold text-green">· this device</span>{% endif %}</p>
+      <p class="truncate text-xs text-muted">Last active {{ s.last_seen }}{% if s.ip %} · from {{ s.ip }}{% endif %}</p>
+    </div>
+    {% if not s.current %}
+    <form method="post" action="/settings/sessions/{{ s.id }}/end" hx-boost="false">
+      {{ ui.csrf(shell.csrf) }}
+      <button class="rounded-full px-3 py-2 text-xs font-bold text-red active:bg-sunken" aria-label="Sign out {{ s.name }}">Sign out</button>
+    </form>
+    {% endif %}
+  </li>
+  {% endfor %}
+</ul>
+{% if (sessions|length) > 1 %}
+<form method="post" action="/settings/sessions/end-others" class="mt-2" hx-boost="false" data-confirm="Sign out everywhere except this device?">
+  {{ ui.csrf(shell.csrf) }}
+  <button class="w-full rounded-2xl border border-line-strong py-3 text-sm font-bold active:bg-sunken">Sign out all other devices</button>
+</form>
+{% endif %}
+
+{# ── Password ── #}
+<h2 class="mb-2 mt-8 flex items-center gap-2 px-1 text-sm font-bold uppercase tracking-wider text-muted">{{ ui.icon("key", class="size-4") }}Password</h2>
+<form method="post" action="/settings/password" class="rounded-card bg-surface p-4 shadow-card" hx-boost="false">
+  {{ ui.csrf(shell.csrf) }}
+  <input type="email" name="username" value="{{ email }}" autocomplete="username" readonly hidden>
+  <label class="block"><span class="px-1 text-xs font-bold uppercase tracking-wider text-muted">Current password</span>
+    <input name="current" type="password" required autocomplete="current-password" class="mt-1 w-full rounded-2xl border border-line bg-bg px-4 py-3 text-base font-semibold focus:border-line-strong focus:outline-none"></label>
+  <label class="mt-3 block"><span class="px-1 text-xs font-bold uppercase tracking-wider text-muted">New password</span>
+    <input name="password" type="password" required minlength="{{ min }}" maxlength="200" autocomplete="new-password" class="mt-1 w-full rounded-2xl border border-line bg-bg px-4 py-3 text-base font-semibold focus:border-line-strong focus:outline-none"></label>
+  <label class="mt-3 block"><span class="px-1 text-xs font-bold uppercase tracking-wider text-muted">Once more</span>
+    <input name="confirm" type="password" required minlength="{{ min }}" maxlength="200" autocomplete="new-password" class="mt-1 w-full rounded-2xl border border-line bg-bg px-4 py-3 text-base font-semibold focus:border-line-strong focus:outline-none"></label>
+  <p class="mt-2 px-1 text-xs text-muted">At least {{ min }} characters. Changing it signs out your other devices.</p>
+  <button class="mt-3 w-full rounded-2xl bg-fg py-3 text-sm font-extrabold text-bg active:scale-[0.98] transition">Change password</button>
+</form>
+
+{# ── Account log ── #}
+<details class="mt-8 rounded-card bg-surface shadow-card">
+  <summary class="cursor-pointer px-4 py-3 text-sm font-semibold">Account activity</summary>
+  <ul class="divide-y divide-line border-t border-line text-sm">
+    {% for a in audit %}
+    <li class="flex justify-between gap-3 px-4 py-2.5"><span class="min-w-0"><span class="block font-semibold">{{ a.what }}</span>{% if not (a.detail|length == 0) %}<span class="block truncate text-xs text-muted">{{ a.detail }}</span>{% endif %}</span><span class="shrink-0 text-xs text-muted">{{ a.when }}</span></li>
+    {% else %}
+    <li class="px-4 py-3 text-xs text-muted">Nothing yet.</li>
+    {% endfor %}
+  </ul>
+</details>
+
+<form method="post" action="/logout" class="mt-8" hx-boost="false">
+  {{ ui.csrf(shell.csrf) }}
+  <button class="flex w-full items-center justify-center gap-2 rounded-2xl border border-line-strong py-3.5 text-sm font-bold text-muted active:bg-sunken">{{ ui.icon("log-out", class="size-4") }}Sign out</button>
+</form>
+<p class="mt-3 text-center text-xs text-muted">Hantera {{ shell.v }}</p>
+{% endblock %}

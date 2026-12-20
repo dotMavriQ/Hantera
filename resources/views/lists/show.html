@@ -1,0 +1,63 @@
+{% extends "base" %}
+{% import "macros.ui" as ui %}
+{% block title %}{{ items.list.title }} · Hantera{% endblock %}
+{% block content %}
+{% set list = items.list %}
+<header class="pt-2">
+  <a href="/lists" class="-ml-2 inline-flex items-center gap-1 rounded-full px-2 py-1 text-sm font-semibold text-muted active:bg-sunken">{{ ui.icon("chevron-left", class="size-4") }}Lists</a>
+  <div class="mt-2 flex items-center gap-3">
+    <span class="grid size-14 shrink-0 place-items-center rounded-2xl bg-surface text-[2.5rem] leading-none shadow-card" aria-hidden="true"><span class="emoji" style="--hue: {{ list.hue }}deg">{{ list.emoji }}</span></span>
+    <div class="min-w-0 flex-1">
+      <h1 class="truncate text-3xl font-extrabold tracking-tight">{{ list.title }}</h1>
+      <p class="flex items-center gap-1.5 text-sm text-muted">
+        {% if list.wish %}Wishlist{% else %}Shopping list{% endif %} · {{ list.owner }}
+        {% if list.shared %}· {{ ui.icon("users", class="size-3.5") }}Shared{% else %}· {{ ui.icon("lock", class="size-3.5") }}Private{% endif %}
+      </p>
+    </div>
+    <button type="button" data-open-dialog="edit-list" class="grid size-11 place-items-center rounded-full text-muted active:bg-sunken" aria-label="Edit list">{{ ui.icon("pencil", class="size-5") }}</button>
+  </div>
+</header>
+
+<form class="sticky top-0 z-10 -mx-4 mt-4 bg-bg/90 px-4 py-2 backdrop-blur" data-add-item
+      hx-post="/lists/{{ list.id }}/items" hx-target="#items" hx-swap="outerHTML">
+  <label class="flex items-center gap-2 rounded-2xl border border-line bg-surface py-1.5 pl-4 pr-1.5 focus-within:border-line-strong">
+    {{ ui.icon("plus", class="size-5 shrink-0 text-muted") }}
+    <input name="title" required maxlength="2000" autocomplete="off" enterkeyhint="enter"
+           placeholder="{% if list.wish %}Add a wish, or paste a link{% else %}Add an item — try “2 milk”{% endif %}"
+           class="min-w-0 flex-1 bg-transparent py-2 text-lg font-semibold placeholder:font-normal placeholder:text-muted focus:outline-none" aria-label="Add an item">
+    <button class="grid size-10 shrink-0 place-items-center rounded-xl bg-fg text-bg active:scale-95 transition" aria-label="Add">{{ ui.icon("corner-down-left", class="size-5") }}</button>
+  </label>
+</form>
+
+{% include "lists._items_body" %}
+
+<dialog id="item-sheet" class="sheet m-0 mt-auto w-full max-w-none bg-transparent p-0 text-fg sm:mx-auto sm:mb-6 sm:max-w-xl" data-close-on-save aria-label="Item"></dialog>
+
+<dialog id="edit-list" class="sheet m-0 mt-auto w-full max-w-none bg-transparent p-0 text-fg sm:mx-auto sm:mb-6 sm:max-w-xl" aria-labelledby="edit-list-title">
+  <div class="max-h-[92dvh] overflow-y-auto overscroll-contain rounded-t-3xl bg-bg px-4 pt-2 shadow-sheet safe-b sm:rounded-3xl">
+    {{ ui.sheet_grip() }}
+    <div class="flex items-center justify-between">
+      <h2 id="edit-list-title" class="text-lg font-extrabold">Edit list</h2>
+      <button type="button" data-close-dialog class="grid size-10 place-items-center rounded-full text-muted active:bg-sunken" aria-label="Close">{{ ui.icon("x") }}</button>
+    </div>
+    <form method="post" action="/lists/{{ list.id }}" hx-boost="false">
+      {{ ui.csrf(shell.csrf) }}
+      {{ ui.emoji_field("list-edit", "{\"default\":\"🛒\"}", "List name", title=list.title, emoji=list.emoji_set, hue=list.hue, maxlength=80, reset=false, class="mt-2") }}
+      {% if list.is_owner %}
+      {{ ui.share_toggle(checked=list.shared) }}
+      {% else %}
+      {{ ui.share_toggle(checked=list.shared, disabled=true, note=list.share_note) }}
+      {% endif %}
+      <button class="mt-4 w-full rounded-2xl bg-fg py-4 text-base font-extrabold text-bg active:scale-[0.98] transition">Save</button>
+    </form>
+    {% if list.is_owner %}
+    <form method="post" action="/lists/{{ list.id }}/delete" class="mt-2 mb-2" data-confirm="Delete “{{ list.title }}” and everything on it? {% if list.shared %}It disappears for everyone. {% endif %}This can't be undone.">
+      {{ ui.csrf(shell.csrf) }}
+      <button class="flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-sm font-bold text-red active:bg-sunken">{{ ui.icon("trash", class="size-4") }}Delete list</button>
+    </form>
+    {% else %}
+    <p class="mt-3 mb-3 text-center text-xs text-muted">Only {{ list.owner }} can delete this list.</p>
+    {% endif %}
+  </div>
+</dialog>
+{% endblock %}

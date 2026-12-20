@@ -1,0 +1,329 @@
+//! Through the router, no browser: sign-in, sessions, CSRF, privacy and notifications.
+//! Each test has its own application, database copy, clock and push capture.
+
+use app::domain::Kind;
+use app::http::handlers::{Hantera, state};
+use app::push::{Message, Transport, scheduler};
+use app::repo::{cards, push as store, users};
+use app::support::At;
+use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+use chrono::NaiveDate;
+use laravel::db;
+use laravel::testing::TestResponse;
+use laravel::testing::prelude::*;
+
+const PASSWORD: &str = "tram 28 to Graça";
+
+fn at(time: &str) -> laravel::time::Timestamp {
+    time.parse().expect("a time")
+}
+
+async fn hantera() -> laravel::container::Inject<Hantera> {
+    state().await.expect("state")
+}
+
+async fn person(email: &str, name: &str) -> app::models::User {
+    let now = hantera().await.now();
+    let user = users::create(email, name, "aqua", now).await.expect("user");
+    let hash = laravel::hash::make(PASSWORD).await.expect("hash");
+    users::set_password(user.id, &hash, now).await.expect("password");
+    user
+}
+
+/// Signs in like a browser; the response carries the session cookie.
+async fn sign_in(app: &Application, email: &str) -> TestResponse {
+    let res = app.post("/login").form([("email", email), ("password", PASSWORD)]).await;
+    res.assert_redirect_to("/");
+    res
+}
+
+/// The session's CSRF token, as the page hands it to htmx.
+async fn csrf(app: &Application, session: &TestResponse) -> String {
+    let page = app.get("/").with_cookies_from(session).await;
+    page.assert_ok();
+    let html = page.text();
+    html.split(r#"name="csrf-token" content=""#).nth(1).and_then(|s| s.split('"').next()).expect("csrf meta").to_owned()
+}
+
+/// A browser subscription with a real P-256 point (the curve's generator) and a 16-byte secret.
+fn subscription(endpoint: &str) -> store::SubscriptionJson {
+    let g = hex::decode(
+        "046B17D1F2E12C4247F8BCE6E563A440F277037D812DEB33A0F4A13945D898C2964FE342E2FE1A7F9B8EE7EB4A7C0F9E162BCE33576B315ECECBB6406837BF51F5",
+    )
+    .expect("hex");
+    serde_json::from_value(serde_json::json!({
+        "endpoint": endpoint,
+        "keys": { "p256dh": URL_SAFE_NO_PAD.encode(g), "auth": URL_SAFE_NO_PAD.encode([7u8; 16]) }
+    }))
+    .expect("subscription")
+}
+
+async fn today(user: &app::models::User) -> NaiveDate {
+    hantera().await.clock.today(user.tz())
+}
+
+async fn daily_routine(owner: i64, title: &str, today: NaiveDate) -> cards::Card {
+    let f = cards::CardForm {
+        kind: "routine".into(),
+        title: title.into(),
+        repeat: Some("daily".into()),
+        ..Default::default()
+    };
+    let fields = f.fields(Kind::Routine, today).expect("fields");
+    cards::create(owner, Kind::Routine, false, &fields, None, hantera().await.now()).await.expect("card")
+}
+
+async fn with_device(user: i64) {
+    let now = hantera().await.now();
+    store::save(user, &subscription("https://fcm.googleapis.com/fcm/send/abc"), "Firefox/140 Linux", now)
+        .await
+        .expect("device");
+}
+
+async fn sent() -> Vec<(String, Message)> {
+    let state = hantera().await;
+    let Transport::Capture(list) = &state.pusher.transport else {
+        panic!("tests capture push messages (HANTERA_PUSH_CAPTURE)");
+    };
+    list.lock().await.clone()
+}
+
+// ── Sign-in and sessions ─────────────────────────────────────────────────
+
+#[laravel::test]
+async fn sign_in_pauses_after_repeated_misses_even_with_the_right_password(app: Application) {
+    app.travel_to(at("2026-12-11T10:00:00Z"));
+    person("ann@example.test", "Ann").await;
+    for _ in 0..8 {
+        app.post("/login")
+            .form([("email", "ann@example.test"), ("password", "wrong one here")])
+            .await
+            .assert_status(401);
+    }
+    app.post("/login")
+        .form([("email", "ann@example.test"), ("password", PASSWORD)])
+        .await
+        .assert_status(429)
+        .assert_guest();
+    app.assert_database_has("audit_log", serde_json::json!({ "event": "login.throttled" })).await;
+}
+
+#[laravel::test]
+async fn unknown_addresses_get_the_same_answer_as_wrong_passwords(app: Application) {
+    person("ann@example.test", "Ann").await;
+    let wrong = app.post("/login").form([("email", "ann@example.test"), ("password", "not it at all")]).await;
+    let unknown = app.post("/login").form([("email", "nobody@example.test"), ("password", "not it at all")]).await;
+    assert_eq!(wrong.status(), unknown.status());
+    wrong.assert_see("password don");
+    unknown.assert_see("password don");
+}
+
+#[laravel::test]
+async fn signing_out_kills_the_cookie_everywhere(app: Application) {
+    person("ann@example.test", "Ann").await;
+    let session = sign_in(&app, "ann@example.test").await;
+    app.get("/").with_cookies_from(&session).await.assert_ok();
+    app.post("/logout").with_cookies_from(&session).await.assert_redirect();
+    // The stolen-cookie case: the old value no longer works.
+    app.get("/").with_cookies_from(&session).await.assert_redirect_to("/login");
+}
+
+#[laravel::test]
+async fn changing_the_password_signs_out_other_devices_only(app: Application) {
+    person("ann@example.test", "Ann").await;
+    let phone = sign_in(&app, "ann@example.test").await;
+    let laptop = sign_in(&app, "ann@example.test").await;
+    let changed = app
+        .post("/settings/password")
+        .with_cookies_from(&laptop)
+        .form([("current", PASSWORD), ("password", "a new long phrase here"), ("confirm", "a new long phrase here")])
+        .await;
+    changed.assert_redirect_to("/settings?done=password");
+    app.get("/").with_cookies_from(&changed).await.assert_ok();
+    app.get("/").with_cookies_from(&phone).await.assert_redirect_to("/login");
+}
+
+#[laravel::test]
+async fn reset_links_work_once(app: Application) {
+    let ann = person("ann@example.test", "Ann").await;
+    let now = hantera().await.now();
+    let token = app::repo::auth::create_link(ann.id, "reset", chrono::Duration::hours(1), now).await.expect("link");
+    let path = format!("/reset/{token}");
+    let body = [("password", "another good phrase"), ("confirm", "another good phrase")];
+    app.post(&path).form(body).await.assert_redirect_to("/login?done=reset");
+    app.post(&path).form(body).await.assert_see("doesn't work any more");
+    // And the new password is the one that works.
+    app.post("/login")
+        .form([("email", "ann@example.test"), ("password", "another good phrase")])
+        .await
+        .assert_redirect_to("/");
+}
+
+#[laravel::test]
+async fn hantera_1_passwords_still_work_and_become_bcrypt(app: Application) {
+    let ann = person("ann@example.test", "Ann").await;
+    // Hantera 1 stored Argon2id hashes; this one is of PASSWORD.
+    let argon = {
+        use argon2::PasswordHasher;
+        let salt = argon2::password_hash::SaltString::from_b64("c2FsdHNhbHRzYWx0").expect("salt");
+        argon2::Argon2::default().hash_password(PASSWORD.as_bytes(), &salt).expect("argon2").to_string()
+    };
+    db::query!("UPDATE users SET password = {argon} WHERE id = {ann.id}").update().await.expect("set");
+    sign_in(&app, "ann@example.test").await.assert_authenticated();
+    let stored: Option<String> = db::query!("SELECT password FROM users WHERE id = {ann.id}").scalar().await.expect("read");
+    assert!(stored.is_some_and(|h| h.starts_with("$2y$")), "upgraded to bcrypt on sign-in");
+    app.assert_database_has("audit_log", serde_json::json!({ "event": "password.upgraded", "user_id": ann.id })).await;
+}
+
+// ── Writes ───────────────────────────────────────────────────────────────
+
+#[laravel::test]
+async fn writes_need_the_sessions_csrf_token_and_this_site(app: Application) {
+    person("ann@example.test", "Ann").await;
+    let session = sign_in(&app, "ann@example.test").await;
+    let token = csrf(&app, &session).await;
+    let body = [("kind", "routine"), ("mode", "alpha_asc")];
+    // A request no browser marked same-origin must carry the token.
+    let unmarked = || app.post("/cards/sort").with_cookies_from(&session).header("sec-fetch-site", "none");
+    unmarked().form(body).await.assert_forbidden();
+    unmarked().header("x-csrf-token", "forged").form(body).await.assert_forbidden();
+    unmarked().header("x-csrf-token", &token).form(body).await.assert_ok();
+    // A form field works as well as the header.
+    unmarked()
+        .form([("kind", "routine"), ("mode", "alpha_asc"), ("_token", token.as_str())])
+        .await
+        .assert_ok();
+    // From another site: refused, token or not.
+    app.post("/cards/sort")
+        .with_cookies_from(&session)
+        .header("sec-fetch-site", "cross-site")
+        .header("x-csrf-token", &token)
+        .form(body)
+        .await
+        .assert_forbidden();
+    app.post("/cards/sort")
+        .with_cookies_from(&session)
+        .header("sec-fetch-site", "same-origin")
+        .form(body)
+        .await
+        .assert_ok();
+}
+
+#[laravel::test]
+async fn someone_elses_private_card_is_invisible(app: Application) {
+    let ann = person("ann@example.test", "Ann").await;
+    person("bo@example.test", "Bo").await;
+    let card = daily_routine(ann.id, "Ann's walk", today(&ann).await).await;
+    let bo = sign_in(&app, "bo@example.test").await;
+    app.post(&format!("/cards/{}/check", card.id)).with_cookies_from(&bo).await.assert_not_found();
+    // Its edit page sends Bo back to the card list, as for a card that doesn't exist.
+    app.get(&format!("/cards/{}/edit", card.id)).with_cookies_from(&bo).await.assert_redirect_to("/cards");
+    app.get("/").with_cookies_from(&bo).await.assert_ok().assert_dont_see("Ann&#x27;s walk").assert_dont_see("Ann's walk");
+}
+
+#[laravel::test]
+async fn a_double_tap_on_a_routine_counts_once(app: Application) {
+    let ann = person("ann@example.test", "Ann").await;
+    let card = daily_routine(ann.id, "Walk", today(&ann).await).await;
+    let session = sign_in(&app, "ann@example.test").await;
+    let path = format!("/cards/{}/check", card.id);
+    let (one, two) = tokio::join!(
+        app.post(&path).with_cookies_from(&session).into_future(),
+        app.post(&path).with_cookies_from(&session).into_future(),
+    );
+    one.assert_ok();
+    two.assert_ok();
+    let points: Option<i64> = db::query!("SELECT SUM(points) FROM completions").scalar().await.expect("sum");
+    assert_eq!(points, Some(card.difficulty));
+    one.assert_see(&format!(r#"id="card-{}""#, card.id));
+    one.assert_see(r#"hx-swap-oob="true""#);
+}
+
+// ── Notifications ────────────────────────────────────────────────────────
+
+#[laravel::test]
+async fn push_subscriptions_only_go_to_real_push_services(app: Application) {
+    person("ann@example.test", "Ann").await;
+    let session = sign_in(&app, "ann@example.test").await;
+    for endpoint in ["http://fcm.googleapis.com/x", "https://169.254.169.254/latest", "https://evil.example/fcm.googleapis.com"] {
+        let res = app
+            .post("/push/subscribe")
+            .with_cookies_from(&session)
+            .json(serde_json::json!({ "endpoint": endpoint, "keys": { "p256dh": "x", "auth": "y" } }))
+            .await;
+        assert_eq!(res.status().as_u16(), 422, "{endpoint}");
+    }
+}
+
+#[laravel::test]
+async fn the_morning_plan_goes_out_exactly_once(app: Application) {
+    // 08:30 in Lisbon (UTC in December): inside the default 08:00 window.
+    app.travel_to(at("2026-12-11T08:30:00Z"));
+    let ann = person("ann@example.test", "Ann").await;
+    let day = today(&ann).await;
+    daily_routine(ann.id, "Walk", day).await;
+    daily_routine(ann.id, "Stretch", day).await;
+    with_device(ann.id).await;
+    let state = hantera().await;
+    for _ in 0..3 {
+        scheduler::tick(&state).await.expect("tick");
+    }
+    let sent = sent().await;
+    assert_eq!(sent.len(), 1, "three ticks, one message");
+    assert_eq!(sent[0].1.title, "2 routines today");
+    assert_eq!(sent[0].1.body, "Walk, Stretch");
+    app.assert_database_has("notifications", serde_json::json!({ "status": "sent" })).await;
+}
+
+#[laravel::test]
+async fn nothing_is_sent_past_the_morning_window(app: Application) {
+    // 11:30: past the morning window. A server that was down at 08:00 stays quiet.
+    app.travel_to(at("2026-12-11T11:30:00Z"));
+    let ann = person("ann@example.test", "Ann").await;
+    daily_routine(ann.id, "Walk", today(&ann).await).await;
+    with_device(ann.id).await;
+    scheduler::tick(&*hantera().await).await.expect("tick");
+    assert!(sent().await.is_empty());
+}
+
+#[laravel::test]
+async fn nothing_is_sent_in_quiet_hours(app: Application) {
+    // 08:30, but this person's quiet hours run until 09:00.
+    app.travel_to(at("2026-12-11T08:30:00Z"));
+    let bo = person("bo@example.test", "Bo").await;
+    daily_routine(bo.id, "Walk", today(&bo).await).await;
+    with_device(bo.id).await;
+    store::save_prefs(bo.id, &store::Prefs { quiet_start: 22, quiet_end: 9, ..Default::default() }).await.expect("prefs");
+    scheduler::tick(&*hantera().await).await.expect("tick");
+    assert!(sent().await.is_empty());
+}
+
+#[laravel::test]
+async fn the_evening_nudge_only_mentions_what_is_still_open(app: Application) {
+    app.travel_to(at("2026-12-11T20:15:00Z"));
+    let ann = person("ann@example.test", "Ann").await;
+    let day = today(&ann).await;
+    let walk = daily_routine(ann.id, "Walk", day).await;
+    daily_routine(ann.id, "Stretch", day).await;
+    cards::check(walk.id, ann.id, day, 1, hantera().await.now()).await.expect("check");
+    with_device(ann.id).await;
+    scheduler::tick(&*hantera().await).await.expect("tick");
+    let sent = sent().await;
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].1.title, "1 routine still open");
+    assert_eq!(sent[0].1.body, "Stretch");
+}
+
+#[laravel::test]
+async fn a_dead_device_is_dropped_after_five_failures(_app: Application) {
+    let ann = person("ann@example.test", "Ann").await;
+    with_device(ann.id).await;
+    let id = store::of_user(ann.id).await.expect("devices")[0].id;
+    for _ in 0..4 {
+        store::failed(id, "500").await.expect("failed");
+    }
+    assert_eq!(store::of_user(ann.id).await.expect("devices").len(), 1);
+    store::failed(id, "500").await.expect("failed");
+    assert!(store::of_user(ann.id).await.expect("devices").is_empty());
+    let _: At = hantera().await.now();
+}

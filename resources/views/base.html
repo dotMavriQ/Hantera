@@ -1,0 +1,73 @@
+{% import "macros.ui" as ui %}<!doctype html>
+<html lang="en">
+<head>
+  <title>{% block title %}Hantera{% endblock %}</title>
+  {% set v = shell.v %}{% include "_head" %}
+  <meta name="csrf-token" content="{{ shell.csrf }}">
+</head>
+<body class="min-h-dvh" hx-boost="true" data-version="{{ shell.v }}">
+  <a href="#main" class="skip-link">Skip to content</a>
+  <p id="announce" class="sr-only" aria-live="polite"></p>
+  <div id="net" class="net-banner" role="status" hidden>{{ ui.icon("wifi-off", class="size-4") }}<span>You're offline. Changes won't save until you're back.</span></div>
+  <div id="main" class="mx-auto max-w-xl px-4 safe-t pb-32">
+    {% block content %}{% endblock %}
+  </div>
+
+  <nav class="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-surface/90 backdrop-blur-xl safe-b" aria-label="Main">
+    <ul class="mx-auto grid max-w-xl grid-cols-5 items-end px-2 pt-1.5 text-xs font-medium text-muted">
+      {{ ui.tab("/", "Today", "sun", shell.active) }}
+      {% if shell.tab2 == "Lists" %}
+      {{ ui.tab("/lists", "Lists", "list", shell.active, hold="tab-menu") }}
+      {% else %}
+      {{ ui.tab("/week", "Week", "trophy", shell.active, hold="tab-menu") }}
+      {% endif %}
+      <li class="flex justify-center">
+        <button type="button" data-open-sheet class="fab relative -mt-7 grid size-16 place-items-center rounded-full bg-fg text-bg shadow-card ring-4 ring-surface transition active:scale-95" aria-label="New card">
+          <span class="cat-mark size-[3.4rem]" aria-hidden="true"></span>
+          <span class="absolute -bottom-0.5 -right-0.5 grid size-5 place-items-center rounded-full bg-green text-bg ring-2 ring-surface" aria-hidden="true">{{ ui.icon("plus", class="size-3.5") }}</span>
+        </button>
+      </li>
+      {{ ui.tab("/cards", "Cards", "layers", shell.active) }}
+      {{ ui.tab("/team", "Team", "users", shell.active) }}
+    </ul>
+  </nav>
+  <span id="tab-hold-hint" class="sr-only">Hold to swap between Week and Lists</span>
+
+  <div id="tab-menu" popover="manual" class="tab-menu m-0 w-60 rounded-2xl border border-line bg-surface p-2 text-fg shadow-sheet">
+    <p class="px-2 pb-1 pt-1 text-xs font-bold uppercase tracking-wider text-muted">Show in this spot</p>
+    <form method="post" action="/team/tab" class="grid gap-1">
+      {{ ui.csrf(shell.csrf) }}
+      {% for t in [("week", "Week", "trophy", "The weekly scoreboard"), ("lists", "Lists", "list", "Shopping lists & wishlists")] %}
+      <button name="tab" value="{{ t[0] }}" class="flex items-center gap-3 rounded-xl px-2 py-2.5 text-left active:bg-sunken {% if shell.tab2 == t[1] %}bg-sunken{% endif %}">
+        {{ ui.icon(t[2], class="size-5 shrink-0") }}
+        <span class="flex-1"><span class="block text-sm font-bold">{{ t[1] }}</span><span class="block text-xs text-muted">{{ t[3] }}</span></span>
+        {% if shell.tab2 == t[1] %}{{ ui.icon("check", class="size-4 text-green") }}{% endif %}
+      </button>
+      {% endfor %}
+    </form>
+  </div>
+
+  <dialog id="new-card" class="sheet m-0 mt-auto w-full max-w-none bg-transparent p-0 text-fg sm:mx-auto sm:mb-6 sm:max-w-xl" aria-labelledby="new-card-title">
+    <form method="post" action="/cards" class="card-form max-h-[92dvh] overflow-y-auto overscroll-contain rounded-t-3xl bg-bg px-4 pt-2 shadow-sheet safe-b sm:rounded-3xl" hx-boost="false" data-card-form>
+      {{ ui.csrf(shell.csrf) }}
+      {{ ui.sheet_grip() }}
+      <div class="flex items-center justify-between">
+        <h2 id="new-card-title" class="text-lg font-extrabold">New card</h2>
+        <button type="button" data-close-dialog class="grid size-10 place-items-center rounded-full text-muted active:bg-sunken" aria-label="Close">{{ ui.icon("x") }}</button>
+      </div>
+      {{ ui.card_fields(shell.blank) }}
+      <button class="mt-4 mb-2 w-full rounded-2xl bg-fg py-4 text-base font-extrabold text-bg active:scale-[0.98] transition">Add card</button>
+    </form>
+  </dialog>
+  <dialog id="photo-sheet" class="sheet m-0 mt-auto w-full max-w-none bg-transparent p-0 text-fg sm:mx-auto sm:mb-6 sm:max-w-md" aria-label="Profile photo"></dialog>
+  <dialog id="card-sheet" class="sheet m-0 mt-auto w-full max-w-none bg-transparent p-0 text-fg sm:mx-auto sm:mb-6 sm:max-w-xl" aria-label="Edit card"></dialog>
+  <dialog id="confirm" class="confirm m-auto w-[min(22rem,calc(100vw-2rem))] rounded-3xl bg-bg p-5 text-fg shadow-sheet" aria-labelledby="confirm-text">
+    <p id="confirm-text" class="text-base font-semibold"></p>
+    <div class="mt-5 grid grid-cols-2 gap-2">
+      <button type="button" value="cancel" class="rounded-2xl border border-line-strong py-3 text-sm font-bold" data-confirm-no>Cancel</button>
+      <button type="button" value="ok" class="rounded-2xl bg-fg py-3 text-sm font-extrabold text-bg" data-confirm-yes>OK</button>
+    </div>
+  </dialog>
+  <div id="toast" class="toast" role="alert" aria-live="assertive" hidden></div>
+</body>
+</html>

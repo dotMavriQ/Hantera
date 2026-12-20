@@ -1,0 +1,42 @@
+{% import "macros.ui" as ui %}
+{# Loaded into dialog#item-sheet. Every gesture on the list has a plain button here too. #}
+<div class="max-h-[92dvh] overflow-y-auto overscroll-contain rounded-t-3xl bg-bg px-4 pt-2 shadow-sheet safe-b sm:rounded-3xl">
+  {{ ui.sheet_grip() }}
+  <div class="flex items-center justify-between">
+    <h2 class="text-lg font-extrabold">Item</h2>
+    <button type="button" data-close-dialog class="grid size-10 place-items-center rounded-full text-muted active:bg-sunken" aria-label="Close">{{ ui.icon("x") }}</button>
+  </div>
+
+  <fieldset class="mt-2 grid grid-cols-3 gap-1 rounded-2xl bg-sunken p-1 text-xs font-bold text-muted">
+    <legend class="sr-only">State</legend>
+    {% for s in [("open", "Still to get"), ("got", "Got it"), ("missing", "Couldn't find")] %}
+    <button type="button" class="rounded-xl py-2.5 transition {% if item.state == s[0] %}bg-surface text-fg shadow-card{% endif %}" aria-pressed="{% if item.state == s[0] %}true{% else %}false{% endif %}"
+            hx-post="/lists/{{ list.id }}/items/{{ item.id }}/state" hx-vals='{"state": "{{ s[0] }}"}' hx-target="#items" hx-swap="outerHTML"
+            data-close-dialog>{{ s[1] }}</button>
+    {% endfor %}
+  </fieldset>
+  {% if item.state != "open" %}{% if item.by is not none %}{% set by = item.by %}<p class="mt-2 px-1 text-xs text-muted">{% if item.state == "got" %}Got{% else %}Couldn't find{% endif %} · {{ by.name }} {{ item.at }}</p>{% endif %}{% endif %}
+
+  <form hx-post="/lists/{{ list.id }}/items/{{ item.id }}" hx-target="#items" hx-swap="outerHTML">
+    {{ ui.emoji_field("item", "{\"default\":\"🏷️\"}", "Item", title=item.title, emoji=(item.emoji if item.emoji is not none else ""), reset=false, tint=false) }}
+    <div class="mt-3 grid grid-cols-[6rem_1fr] gap-2">
+      <label class="block">
+        <span class="px-1 text-xs font-bold uppercase tracking-wider text-muted">How many</span>
+        <input name="quantity" value="{{ (item.quantity if item.quantity is not none else "") }}" maxlength="20" inputmode="text" placeholder="—" class="mt-1 w-full rounded-2xl border border-line bg-surface px-3 py-3 text-center font-semibold placeholder:text-muted focus:border-line-strong focus:outline-none">
+      </label>
+      <label class="block">
+        <span class="px-1 text-xs font-bold uppercase tracking-wider text-muted">Link</span>
+        <input name="link" type="url" value="{{ (item.link if item.link is not none else "") }}" maxlength="2000" placeholder="https://…" class="mt-1 w-full rounded-2xl border border-line bg-surface px-3 py-3 placeholder:text-muted focus:border-line-strong focus:outline-none">
+      </label>
+    </div>
+    {% if item.link is not none %}{% set link = item.link %}<a href="{{ link }}" target="_blank" rel="noopener noreferrer nofollow" class="mt-2 inline-flex items-center gap-1.5 px-1 text-sm font-semibold text-blue underline-offset-2 hover:underline">{{ ui.icon("link", class="size-4") }}Open {{ (item.link_host if item.link_host is not none else "link") }}</a>{% endif %}
+    <label class="mt-3 block">
+      <span class="px-1 text-xs font-bold uppercase tracking-wider text-muted">Note</span>
+      <textarea name="note" rows="2" maxlength="1000" placeholder="Brand, size, where to find it…" class="mt-1 w-full rounded-2xl border border-line bg-surface px-4 py-3 text-sm placeholder:text-muted focus:border-line-strong focus:outline-none">{{ (item.note if item.note is not none else "") }}</textarea>
+    </label>
+    <button class="mt-3 w-full rounded-2xl bg-fg py-4 text-base font-extrabold text-bg active:scale-[0.98] transition">Save</button>
+  </form>
+  <form class="mt-1 mb-2" hx-post="/lists/{{ list.id }}/items/{{ item.id }}/delete" hx-target="#items" hx-swap="outerHTML" data-confirm="Remove “{{ item.title }}” from the list?">
+    <button class="flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-sm font-bold text-red active:bg-sunken">{{ ui.icon("trash", class="size-4") }}Remove from list</button>
+  </form>
+</div>

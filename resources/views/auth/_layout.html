@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <title>{% block title %}Hantera{% endblock %}</title>
+  {% include "_head" %}
+  <meta name="referrer" content="same-origin">
+</head>
+<body class="min-h-dvh">
+  <main class="mx-auto flex min-h-dvh max-w-sm flex-col justify-center px-5 py-10 safe-t">
+    <div class="mb-8 flex flex-col items-center text-center">
+      <span class="grid size-24 place-items-center rounded-[1.75rem] bg-fg text-bg shadow-card" aria-hidden="true"><span class="cat-mark size-[4.6rem]"></span></span>
+      <h1 class="mt-4 text-3xl font-extrabold tracking-tight">Hantera</h1>
+      <p class="mt-1 text-sm text-muted">{% block tagline %}Routines, habits, tasks and lists — together.{% endblock %}</p>
+    </div>
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

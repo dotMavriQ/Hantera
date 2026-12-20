@@ -1,0 +1,27 @@
+{% import "macros.ui" as ui %}
+{# Loaded into dialog#photo-sheet when you tap your own circle. js/app.js previews the choice. #}
+<div class="max-h-[92dvh] overflow-y-auto overscroll-contain rounded-t-3xl bg-bg px-4 pt-2 shadow-sheet safe-b sm:rounded-3xl">
+  {{ ui.sheet_grip() }}
+  <div class="flex items-center justify-between">
+    <h2 class="text-lg font-extrabold">Profile photo</h2>
+    <button type="button" data-close-dialog class="grid size-10 place-items-center rounded-full text-muted active:bg-sunken" aria-label="Close">{{ ui.icon("x") }}</button>
+  </div>
+  <form hx-post="/me/photo" hx-encoding="multipart/form-data" hx-target="#photo-sheet" hx-swap="innerHTML" data-swap-errors data-photo-form data-max-bytes="{{ max_mb * 1024 * 1024 }}" class="mt-2 flex flex-col items-center text-center">
+    <span class="relative grid size-32 place-items-center overflow-hidden rounded-full bg-{{ me.color }} text-5xl font-extrabold text-bg ring-4 ring-line">
+      {% if me.avatar is not none %}{% set src = me.avatar %}<img src="{{ src }}" alt="" class="size-full object-cover" data-photo-current>{% else %}<span data-photo-current>{{ me.initial }}</span>{% endif %}
+      <img alt="" class="absolute inset-0 size-full object-cover" data-photo-preview hidden>
+    </span>
+    {% if error is not none %}{% set e = error %}<p class="mt-4 w-full rounded-2xl bg-red/10 px-4 py-3 text-sm font-semibold text-red" role="alert" data-photo-error>{{ e }}</p>{% else %}<p class="mt-4 hidden w-full rounded-2xl bg-red/10 px-4 py-3 text-sm font-semibold text-red" role="alert" data-photo-error></p>{% endif %}
+    <label class="mt-4 inline-flex cursor-pointer items-center gap-2 rounded-full border border-line-strong px-5 py-2.5 text-sm font-bold active:bg-sunken focus-within:ring-2 focus-within:ring-aqua">
+      {{ ui.icon("plus", class="size-4") }}<span data-photo-pick>{% if (me.avatar is not none) %}Choose a new photo{% else %}Choose a photo{% endif %}</span>
+      <input type="file" name="photo" accept="image/*" class="sr-only" data-photo-input>
+    </label>
+    <p class="mt-2 text-xs text-muted">JPEG, PNG, WebP or GIF, up to {{ max_mb }} MB. It's cropped to a square around the middle.</p>
+    <button class="mt-5 w-full rounded-2xl bg-fg py-4 text-base font-extrabold text-bg transition active:scale-[0.98] disabled:opacity-40" data-photo-save disabled>Save photo</button>
+  </form>
+  {% if (me.avatar is not none) %}
+  <form hx-post="/me/photo/remove" hx-swap="none" class="mb-2 mt-1" data-confirm="Remove your photo? Your circle goes back to the letter.">
+    <button class="w-full rounded-2xl py-3.5 text-sm font-bold text-muted active:bg-sunken">Remove photo</button>
+  </form>
+  {% else %}<div class="h-2"></div>{% endif %}
+</div>

@@ -1,0 +1,402 @@
+@import "tailwindcss";
+@source "../templates";
+@source "../static/js";
+@source "../src";
+@source inline("bg-{aqua,blue,purple,orange,yellow,red,green}");
+
+/* ── Gruvbox Material, light and dark (AA-tuned) ─── */
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fbf1c7, #282828);
+  --bg-deep: light-dark(#f2e5bc, #1d2021);
+  --fg: light-dark(#654735, #d4be98);
+  --red: light-dark(#af4040, #ea6962);
+  --green: light-dark(#5f6a26, #a9b665);
+  --yellow: light-dark(#935600, #d8a657);
+  --blue: light-dark(#426b75, #7daea3);
+  --purple: light-dark(#875575, #d3869b);
+  --aqua: light-dark(#446e54, #89b482);
+  --orange: light-dark(#a8541a, #e78a4e);
+  --muted: light-dark(#706350, #9a8d81);
+  --surface: light-dark(color-mix(in oklab, var(--bg), white 45%), color-mix(in oklab, var(--bg), white 4%));
+  --sunken: light-dark(color-mix(in oklab, var(--bg), var(--fg) 6%), color-mix(in oklab, var(--bg), black 25%));
+  --line: color-mix(in oklab, var(--bg), var(--fg) 14%);
+  --line-strong: color-mix(in oklab, var(--bg), var(--fg) 35%);
+  --done: color-mix(in oklab, var(--surface), var(--green) 12%);
+}
+
+@theme {
+  --color-bg: var(--bg);
+  --color-deep: var(--bg-deep);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-surface: var(--surface);
+  --color-sunken: var(--sunken);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-done: var(--done);
+  --color-red: var(--red);
+  --color-green: var(--green);
+  --color-yellow: var(--yellow);
+  --color-blue: var(--blue);
+  --color-purple: var(--purple);
+  --color-aqua: var(--aqua);
+  --color-orange: var(--orange);
+
+  --font-sans: ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --radius-card: 1.125rem;
+  --shadow-card: 0 1px 0 color-mix(in oklab, var(--fg) 6%, transparent), 0 2px 10px -6px color-mix(in oklab, var(--fg) 30%, transparent);
+  --shadow-sheet: 0 -10px 40px -10px color-mix(in oklab, black 45%, transparent);
+
+  --animate-pop: pop 380ms cubic-bezier(.2, 1.6, .4, 1);
+  --animate-float-up: float-up 900ms ease-out forwards;
+  --animate-sheet-in: sheet-in 260ms cubic-bezier(.2, .9, .3, 1);
+
+  @keyframes pop {
+    0% { transform: scale(.6); }
+    100% { transform: scale(1); }
+  }
+  @keyframes float-up {
+    0% { opacity: 0; transform: translateY(4px) scale(.9); }
+    20% { opacity: 1; transform: translateY(-6px) scale(1.05); }
+    100% { opacity: 0; transform: translateY(-28px) scale(1); }
+  }
+  @keyframes sheet-in {
+    from { transform: translateY(100%); }
+    to { transform: translateY(0); }
+  }
+}
+
+@layer base {
+  html {
+    -webkit-tap-highlight-color: transparent;
+    /* No page scrollbar: it appeared on long pages only, making them narrower than short
+       ones, so everything (the bottom bar too) shifted sideways between pages. Scrolling
+       still works by wheel, trackpad, touch and keyboard. */
+    scrollbar-width: none;
+  }
+  html::-webkit-scrollbar { display: none; }
+  body {
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    overscroll-behavior-y: none;
+  }
+  :focus-visible { outline: 2px solid var(--aqua); outline-offset: 2px; }
+  button, [role="button"], label { touch-action: manipulation; user-select: none; }
+}
+
+@layer components {
+  /* Difficulty: each card carries a hue so a 5 reads as a 5 at a glance. */
+  .d-1 { --d: var(--aqua); }
+  .d-2 { --d: var(--blue); }
+  .d-3 { --d: var(--yellow); }
+  .d-4 { --d: var(--orange); }
+  .d-5 { --d: var(--red); }
+
+  /* The round check button on routines and tasks. */
+  .check {
+    border: 2.5px solid color-mix(in oklab, var(--d), var(--bg) 25%);
+    background: color-mix(in oklab, var(--d), transparent 92%);
+    transition: transform 120ms ease, background-color 160ms ease;
+  }
+  .check:active { transform: scale(.88); }
+  .check[data-done] {
+    border-color: var(--green);
+    background: var(--green);
+    color: var(--bg);
+  }
+
+  /* A task with subtasks left: its circle fills as they get done, and won't be pressed. */
+  .check.blocked {
+    border-color: var(--line-strong);
+    background: conic-gradient(color-mix(in oklab, var(--d), transparent 35%) calc(var(--p) * 1%), var(--surface) 0);
+    cursor: not-allowed;
+  }
+  .check.blocked:active { transform: none; }
+  .check.blocked.nope { animation: nope 360ms cubic-bezier(.36, .07, .19, .97); }
+  /* All subtasks done: the circle is ready, and says so once. */
+  .check.ready { animation: var(--animate-pop); }
+  @keyframes nope {
+    20%, 60% { transform: translateX(-5px); }
+    40%, 80% { transform: translateX(5px); }
+  }
+
+  /* Habit tap target */
+  .tap {
+    background: color-mix(in oklab, var(--d), transparent 86%);
+    color: var(--d);
+    transition: transform 100ms ease, background-color 160ms ease;
+  }
+  .tap:active { transform: scale(.9); background: color-mix(in oklab, var(--d), transparent 70%); }
+  .tap:disabled { opacity: .45; }
+
+  /* Emoji always render in colour, and carry their tint as a hue rotation. */
+  .emoji {
+    font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", "Twemoji Mozilla", sans-serif;
+    font-variant-emoji: emoji;
+    filter: hue-rotate(var(--hue, 0deg));
+  }
+  .emoji-muted { filter: hue-rotate(var(--hue, 0deg)) grayscale(.55); opacity: .65; }
+
+  /* The slot is press-and-hold territory: no text selection, callouts or scroll-steal. */
+  .emoji-slot {
+    touch-action: none;
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  .emoji-slot[data-holding] { transform: scale(1.06); box-shadow: 0 0 0 3px var(--line-strong); }
+  .emoji-slot [data-default] { opacity: .45; filter: grayscale(1); }
+
+  .eopt {
+    display: grid;
+    place-items: center;
+    aspect-ratio: 1;
+    border-radius: .75rem;
+    font-size: 1.6rem;
+    line-height: 1;
+    cursor: pointer;
+    transition: transform 90ms ease, background-color 90ms ease;
+  }
+  .eopt:hover { background: var(--sunken); }
+  .eopt:active { transform: scale(.85); }
+  .eopt.is-active { background: var(--sunken); box-shadow: inset 0 0 0 2px var(--fg); }
+  .egroup { content-visibility: auto; contain-intrinsic-size: auto 20rem; }
+
+  .egroup-btn { opacity: .55; filter: grayscale(.6); transition: opacity 120ms ease, filter 120ms ease; }
+  .egroup-btn[aria-current="true"] { opacity: 1; filter: none; }
+
+  /* The tint slider: a strip of the emoji itself in eight hues, with a ring thumb that frames one. */
+  .tint-range { appearance: none; background: transparent; cursor: grab; }
+  .tint-range:active { cursor: grabbing; }
+  .tint-range::-webkit-slider-runnable-track { height: 100%; background: transparent; }
+  .tint-range::-moz-range-track { height: 100%; background: transparent; }
+  .tint-range::-webkit-slider-thumb {
+    appearance: none; width: 3.1rem; height: 3.1rem; margin-top: .2rem; border-radius: 9999px;
+    border: 3px solid var(--fg); background: transparent; box-shadow: 0 0 0 4px color-mix(in oklab, var(--surface), transparent 30%);
+  }
+  .tint-range::-moz-range-thumb {
+    width: 3.1rem; height: 3.1rem; border-radius: 9999px; border: 3px solid var(--fg); background: transparent;
+    box-shadow: 0 0 0 4px color-mix(in oklab, var(--surface), transparent 30%);
+  }
+  .tint-range:focus-visible { outline: none; }
+  .tint-range:focus-visible::-webkit-slider-thumb { border-color: var(--aqua); }
+  .tint-range:focus-visible::-moz-range-thumb { border-color: var(--aqua); }
+
+  /* Anything with a long-press action: no callouts, no text selection mid-press. */
+  [data-hold-url], [data-hold-open] { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+
+  /* A list item's state circle: open (ring), got (green check), missing (half amber, "moved on"). */
+  .state-btn {
+    position: relative;
+    overflow: hidden;
+    border: 2.5px solid var(--line-strong);
+    background: var(--surface);
+    transition: transform 120ms ease, background-color 160ms ease, border-color 160ms ease;
+  }
+  .state-btn:active { transform: scale(.9); }
+  .state-btn[data-state="got"] { border-color: var(--green); background: var(--green); color: var(--bg); }
+  .state-btn[data-state="missing"] {
+    border-color: var(--yellow);
+    background: linear-gradient(90deg, color-mix(in oklab, var(--yellow), transparent 35%) 50%, var(--surface) 50%);
+    color: var(--fg);
+  }
+  /* While a press is being held, amber fills the circle: let go early and it's a tap. */
+  .state-btn::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: color-mix(in oklab, var(--yellow), transparent 45%);
+    transform: scaleX(0);
+    transform-origin: left;
+  }
+  .state-btn[data-pressing]::after { transform: scaleX(.5); transition: transform 450ms linear 80ms; }
+
+  /* The cat, drawn in whatever colour the button's text is, so it follows the theme. */
+  .cat-mark {
+    display: block;
+    background: currentColor;
+    -webkit-mask: url("/static/icons/cat-mask.png") center / contain no-repeat;
+    mask: url("/static/icons/cat-mask.png") center / contain no-repeat;
+    translate: -2px 0; /* it faces right: nudge its weight back to the middle, and its jaw clear of the badge */
+    transition: transform 160ms cubic-bezier(.2, 1.6, .4, 1);
+  }
+  .fab:active .cat-mark { transform: rotate(-8deg) scale(1.06); }
+
+  /* Dragging a card on Today. */
+  .drag-ghost { opacity: .35; }
+  .drag-chosen { box-shadow: 0 0 0 2px var(--line-strong), var(--shadow-sheet); transform: scale(1.02); }
+
+  .sort-menu::backdrop { background: color-mix(in oklab, black 25%, transparent); }
+  .sort-menu:popover-open { animation: var(--animate-pop); }
+
+  /* ── History ── one green, stronger with more. Mixing toward the surface keeps the
+     steps in order in both themes: light gets darker, dark gets brighter. */
+  .heat { display: block; width: 11px; height: 11px; border-radius: 3px; }
+  .heat-0 { background: var(--sunken); }
+  .heat-1 { background: color-mix(in oklab, var(--green) 30%, var(--surface)); }
+  .heat-2 { background: color-mix(in oklab, var(--green) 52%, var(--surface)); }
+  .heat-3 { background: color-mix(in oklab, var(--green) 76%, var(--surface)); }
+  .heat-4 { background: var(--green); }
+  .heat-year {
+    display: inline-grid;
+    grid-template-columns: 1.1rem repeat(53, 11px);
+    gap: 3px;
+  }
+  .heat-month { height: 1rem; font-size: .65rem; font-weight: 600; color: var(--muted); white-space: nowrap; overflow: visible; }
+  .heat-wd { padding-right: .25rem; text-align: right; font-size: .62rem; font-weight: 600; line-height: 11px; color: var(--muted); }
+  .heat-card { display: grid; grid-template-columns: repeat(12, 11px); gap: 3px; }
+  .heat-col { display: grid; gap: 3px; }
+  .cd { display: block; width: 11px; height: 11px; border-radius: 3px; }
+  .cd-missed { background: transparent; box-shadow: inset 0 0 0 1.5px var(--line-strong); }
+  .cd-zero { background: var(--sunken); }
+  .cd-off { background: color-mix(in oklab, var(--line-strong) 30%, transparent); transform: scale(.55); border-radius: 50%; }
+  .cd-none { background: color-mix(in oklab, var(--sunken) 45%, transparent); }
+
+  .trend .grid-line { stroke: var(--line); stroke-width: 1; }
+  .trend .axis { fill: var(--muted); font-size: 8px; font-weight: 600; }
+  .line-me { fill: none; stroke: var(--fg); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+  .line-other { fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 4 3; stroke-linecap: round; }
+  .trend .dot-me { fill: var(--fg); stroke: var(--surface); stroke-width: 1.5; }
+  .trend .dot-other { fill: var(--surface); stroke: var(--muted); stroke-width: 1.5; }
+  .trend .label-me { fill: var(--fg); font-size: 9px; font-weight: 800; }
+  .trend .label-other { fill: var(--muted); font-size: 9px; font-weight: 600; }
+  .trend .hit { fill: transparent; cursor: default; }
+
+  #tip {
+    position: fixed; z-index: 50; pointer-events: none;
+    padding: .35rem .6rem; border-radius: .6rem;
+    background: var(--fg); color: var(--bg);
+    font-size: .75rem; font-weight: 600; white-space: nowrap;
+    box-shadow: var(--shadow-card);
+  }
+
+  .tab-menu {
+    position: fixed;
+    inset: auto auto calc(5.25rem + env(safe-area-inset-bottom)) max(1rem, calc(50vw - 14rem));
+  }
+  .tab-menu:popover-open { animation: var(--animate-pop); transform-origin: bottom left; }
+
+  .pip { background: color-mix(in oklab, var(--fg), transparent 82%); }
+  .pip-on { background: var(--d); }
+
+  dialog.sheet::backdrop {
+    background: color-mix(in oklab, black 45%, transparent);
+    backdrop-filter: blur(2px);
+  }
+  dialog.sheet[open] { animation: var(--animate-sheet-in); }
+
+  .safe-b { padding-bottom: max(env(safe-area-inset-bottom), .5rem); }
+  .safe-t { padding-top: max(env(safe-area-inset-top), .75rem); }
+}
+
+/* Form state outranks utilities on purpose, so it lives outside the layers. */
+.seg input:checked + span {
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+  color: var(--fg);
+}
+.chip input:checked + span {
+  background: var(--fg);
+  color: var(--bg);
+  border-color: var(--fg);
+}
+.diff input:checked + span {
+  background: var(--d);
+  color: var(--bg);
+  border-color: var(--d);
+}
+
+/* The new-card sheet shows only what the chosen kind needs. */
+.card-form:not(:has([name="kind"][value="routine"]:checked)) .for-routine,
+.card-form:not(:has([name="kind"][value="habit"]:checked)) .for-habit,
+.card-form:not(:has([name="kind"][value="task"]:checked)) .for-task,
+.card-form:not(:has([name="repeat"][value="custom"]:checked)) .for-custom,
+.card-form:not(:has([name="repeat"][value="weekly"]:checked, [name="repeat"][value="biweekly"]:checked, [name="repeat"][value="custom"]:checked)) .for-weekdays,
+.card-form:has([name="repeat"][value="custom"]:checked):not(:has([name="unit"] option[value="week"]:checked)) .for-weekdays {
+  display: none;
+}
+
+
+@view-transition { navigation: auto; }
+/* The bottom bar is the same on every page: it stays put instead of cross-fading. */
+nav[aria-label="Main"] { view-transition-name: main-nav; }
+::view-transition-old(main-nav) { display: none; }
+::view-transition-new(main-nav) { animation: none; }
+::view-transition-group(*) { animation-duration: 260ms; animation-timing-function: cubic-bezier(.2, .9, .3, 1); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::view-transition-group(*) { animation: none !important; transition: none !important; }
+}
+
+/* ── Hantera 2 additions ─────────────────────────────────────────────── */
+
+/* Toasts: errors and confirmations from the server, offline notices. One at a time. */
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(6.5rem + env(safe-area-inset-bottom));
+  z-index: 60;
+  transform: translateX(-50%);
+  max-width: min(26rem, calc(100vw - 2rem));
+  border-radius: 1rem;
+  background: var(--fg);
+  color: var(--bg);
+  padding: .75rem 1rem;
+  font-size: .875rem;
+  font-weight: 600;
+  box-shadow: var(--shadow-sheet);
+  animation: toast-in 220ms cubic-bezier(.2, .9, .3, 1);
+}
+.toast[data-tone="error"] { background: var(--red); color: var(--bg); }
+.toast[hidden] { display: none; }
+@keyframes toast-in { from { opacity: 0; transform: translate(-50%, 8px); } }
+
+.net-banner {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .5rem;
+  padding: .5rem 1rem;
+  padding-top: calc(.5rem + env(safe-area-inset-top));
+  background: var(--yellow);
+  color: var(--bg);
+  font-size: .8rem;
+  font-weight: 700;
+}
+.net-banner[hidden] { display: none; }
+
+.skip-link {
+  position: absolute;
+  left: .5rem;
+  top: -3rem;
+  z-index: 70;
+  border-radius: .75rem;
+  background: var(--fg);
+  color: var(--bg);
+  padding: .5rem .75rem;
+  font-weight: 700;
+}
+.skip-link:focus { top: .5rem; }
+
+dialog.confirm::backdrop { background: color-mix(in oklab, black 45%, transparent); }
+
+/* A request in flight: the control says so, and can't be pressed twice. */
+.htmx-request .check, .htmx-request.check, .htmx-request.state-btn, button[disabled].check { opacity: .6; }
+[data-habit][data-pending] { outline: 2px dashed var(--green); outline-offset: 2px; }
+
+.trend .line-avg { fill: none; stroke: var(--yellow); stroke-width: 1.5; stroke-dasharray: 4 3; }
+svg .line-avg { stroke: var(--yellow); stroke-width: 1.5; stroke-dasharray: 4 3; }
+.kind-routine { background: var(--aqua); }
+.kind-habit { background: var(--purple); }
+.kind-task { background: var(--orange); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 1ms !important; transition-duration: 1ms !important; }
+}

@@ -1,0 +1,232 @@
+{% extends "base" %}
+{% import "macros.ui" as ui %}
+{% block title %}Stats · Hantera{% endblock %}
+{% block content %}
+{% set hl = h.headline %}
+<header class="pt-2">
+  <a href="/week" class="-ml-2 inline-flex items-center gap-1 rounded-full px-2 py-1 text-sm font-semibold text-muted active:bg-sunken">{{ ui.icon("chevron-left", class="size-4") }}Week</a>
+  <h1 class="mt-1 text-4xl font-extrabold tracking-tight">Stats</h1>
+  <p class="text-sm text-muted">How it's been going, {{ shell.me.name }}.</p>
+</header>
+
+{# ── Momentum: the one number that says which way things are heading ── #}
+<section class="mt-5 flex items-center gap-4 rounded-card bg-surface p-4 shadow-card" aria-label="Momentum">
+  <span class="grid size-12 shrink-0 place-items-center rounded-2xl {% if hl.momentum_tone == "up" %}bg-green/15 text-green{% elif hl.momentum_tone == "down" %}bg-red/15 text-red{% else %}bg-sunken text-muted{% endif %}" aria-hidden="true">
+    {% if hl.momentum_tone == "down" %}{{ ui.icon("trending-down", class="size-6") }}{% else %}{{ ui.icon("trending-up", class="size-6") }}{% endif %}
+  </span>
+  <div class="min-w-0 flex-1">
+    <p class="text-xs font-semibold text-muted">Momentum · last 4 weeks</p>
+    <p class="font-bold">{{ hl.momentum_label }}</p>
+    <p class="text-xs text-muted">{{ hl.last4 }} pts in the last 4 complete weeks</p>
+  </div>
+</section>
+
+<dl class="mt-2 grid grid-cols-2 gap-2">
+  <div class="rounded-card bg-surface p-3.5 shadow-card"><dt class="text-xs font-semibold text-muted">Points, all time</dt><dd class="mt-0.5 text-2xl font-extrabold tabular-nums">{{ hl.points }}</dd><dd class="truncate text-xs text-muted">{{ hl.done }} things done</dd></div>
+  <div class="rounded-card bg-surface p-3.5 shadow-card"><dt class="text-xs font-semibold text-muted">Streak</dt><dd class="mt-0.5 text-2xl font-extrabold tabular-nums">{{ hl.streak }} <span class="text-sm font-semibold text-muted">{% if hl.streak == 1 %}day{% else %}days{% endif %}</span></dd><dd class="truncate text-xs text-muted">Best: {{ hl.best_streak }}</dd></div>
+  <div class="rounded-card bg-surface p-3.5 shadow-card"><dt class="text-xs font-semibold text-muted">Best week</dt><dd class="mt-0.5 text-2xl font-extrabold tabular-nums">{{ hl.best_week }} <span class="text-sm font-semibold text-muted">pts</span></dd><dd class="truncate text-xs text-muted">{{ hl.best_week_label }}</dd></div>
+  <div class="rounded-card bg-surface p-3.5 shadow-card"><dt class="text-xs font-semibold text-muted">Best day</dt><dd class="mt-0.5 text-2xl font-extrabold tabular-nums">{{ hl.best_day }} <span class="text-sm font-semibold text-muted">pts</span></dd><dd class="truncate text-xs text-muted">{{ hl.best_day_label }}</dd></div>
+  <div class="rounded-card bg-surface p-3.5 shadow-card"><dt class="text-xs font-semibold text-muted">Active days</dt><dd class="mt-0.5 text-2xl font-extrabold tabular-nums">{{ hl.active_days }}</dd><dd class="truncate text-xs text-muted">Days with anything done</dd></div>
+  <div class="rounded-card bg-surface p-3.5 shadow-card"><dt class="text-xs font-semibold text-muted">Routines kept</dt><dd class="mt-0.5 text-2xl font-extrabold tabular-nums">{% if h.adherence is not none %}{% set a = h.adherence %}{{ a }}<span class="text-sm font-semibold text-muted">%</span>{% else %}—{% endif %}</dd><dd class="truncate text-xs text-muted">Due days done, last 30 days</dd></div>
+</dl>
+
+{# ── Slipping: routines that were going well and aren't any more ── #}
+{% if not (h.slipping|length == 0) %}
+<h2 class="mb-2 mt-8 flex items-center gap-2 px-1 text-sm font-bold uppercase tracking-wider text-yellow">{{ ui.icon("trending-down", class="size-4") }}Slipping</h2>
+<ul class="space-y-2">
+  {% for c in h.slipping %}
+  <li class="flex items-center gap-3 rounded-card bg-surface p-3 shadow-card">
+    <span class="grid size-10 shrink-0 place-items-center rounded-xl bg-sunken text-2xl leading-none" aria-hidden="true"><span class="emoji" style="--hue: {{ c.hue }}deg">{{ c.emoji }}</span></span>
+    <div class="min-w-0 flex-1"><p class="truncate font-semibold">{{ c.title }}</p><p class="text-xs text-muted">{{ c.summary }}</p></div>
+    {% if c.rate30 is not none %}{% set r = c.rate30 %}<span class="shrink-0 text-right"><span class="block text-sm font-extrabold tabular-nums text-yellow">{{ r }}%</span><span class="block text-[0.65rem] text-muted">last 30 days</span></span>{% endif %}
+  </li>
+  {% endfor %}
+</ul>
+{% endif %}
+
+{# ── A year, day by day ── #}
+<h2 class="mb-2 mt-8 px-1 text-sm font-bold uppercase tracking-wider text-muted">The last 12 months</h2>
+<div class="rounded-card bg-surface p-3 shadow-card">
+  <div class="overflow-x-auto pb-1" data-scroll-end>
+    <div class="heat-year" role="img" aria-label="{{ h.year_summary }}. The table below has the same data by week.">
+      <span></span>
+      {% for col in h.year %}<span class="heat-month">{{ col.month }}</span>{% endfor %}
+      {% for row in h.year_rows %}
+      <span class="heat-wd">{{ row[0] }}</span>
+      {% for d in row[1] %}{% if d is not none %}{% set d = d %}<span class="heat heat-{{ d.level }}" data-tip="{{ d.tip }}"></span>{% else %}<span></span>{% endif %}{% endfor %}
+      {% endfor %}
+    </div>
+  </div>
+  <div class="mt-2 flex items-center justify-between text-xs text-muted">
+    <span>{{ h.year_summary }}</span>
+    <span class="flex items-center gap-1" aria-hidden="true">Less{% for l in [0, 1, 2, 3, 4] %}<span class="heat heat-{{ l }}"></span>{% endfor %}More</span>
+  </div>
+</div>
+
+{# ── When things get done ── #}
+<h2 class="mb-2 mt-8 px-1 text-sm font-bold uppercase tracking-wider text-muted">Your rhythm</h2>
+<div class="grid gap-2 sm:grid-cols-2">
+  <figure class="rounded-card bg-surface p-3 shadow-card">
+    <figcaption class="px-1 text-xs font-semibold text-muted">{% if h.rhythm.best_weekday is not none %}{% set b = h.rhythm.best_weekday %}Strongest on {{ b }}{% else %}By weekday{% endif %}</figcaption>
+    <ul class="mt-2 grid grid-cols-7 items-end gap-1" aria-label="Points by weekday">
+      {% for b in h.rhythm.weekdays %}
+      <li class="flex flex-col items-center gap-1" data-tip="{{ b.tip }}">
+        <span class="flex h-20 w-full items-end rounded-md bg-sunken p-0.5"><span class="w-full rounded {% if b.strong %}bg-green{% else %}bg-line-strong{% endif %}" style="height: {{ b.percent }}%"></span></span>
+        <span class="text-[0.65rem] font-bold text-muted">{{ b.label }}</span>
+        <span class="sr-only">{{ b.tip }}</span>
+      </li>
+      {% endfor %}
+    </ul>
+  </figure>
+  <figure class="rounded-card bg-surface p-3 shadow-card">
+    <figcaption class="px-1 text-xs font-semibold text-muted">{% if h.rhythm.peak is not none %}{% set p = h.rhythm.peak %}{{ p }}{% else %}By time of day{% endif %}</figcaption>
+    {% if h.rhythm.taps > 0 %}
+    <ul class="mt-2 flex h-20 items-end gap-px" aria-label="Checks by hour of day">
+      {% for b in h.rhythm.hours %}<li class="flex h-full flex-1 items-end" data-tip="{{ b.tip }}"><span class="w-full rounded-t-sm {% if b.strong %}bg-aqua{% else %}bg-line-strong{% endif %}" style="height: {{ b.percent }}%"></span><span class="sr-only">{{ b.tip }}</span></li>{% endfor %}
+    </ul>
+    <p class="mt-1 flex justify-between px-0.5 text-[0.65rem] font-bold text-muted" aria-hidden="true"><span>0</span><span>6</span><span>12</span><span>18</span><span>24</span></p>
+    {% else %}
+    <p class="mt-6 text-center text-xs text-muted">Shows up after a few checks.</p>
+    {% endif %}
+  </figure>
+</div>
+
+{# ── Where points come from ── #}
+{% if not (h.kinds|length == 0) %}
+<h2 class="mb-2 mt-8 px-1 text-sm font-bold uppercase tracking-wider text-muted">Where your points come from</h2>
+<div class="rounded-card bg-surface p-3 shadow-card">
+  <div class="flex h-3 overflow-hidden rounded-full bg-sunken" aria-hidden="true">
+    {% for k in h.kinds %}<span class="h-full kind-{{ k.kind }}" style="width: {{ k.percent }}%"></span>{% endfor %}
+  </div>
+  <ul class="mt-3 grid grid-cols-3 gap-2 text-center">
+    {% for k in h.kinds %}<li><span class="mx-auto mb-1 block size-2.5 rounded-full kind-{{ k.kind }}" aria-hidden="true"></span><span class="block text-lg font-extrabold tabular-nums">{{ k.percent }}%</span><span class="block text-xs text-muted">{{ k.label }} · {{ k.points }} pts</span></li>{% endfor %}
+  </ul>
+</div>
+{% endif %}
+
+{# ── The weekly race, with my 4-week average ── #}
+<h2 class="mb-2 mt-8 px-1 text-sm font-bold uppercase tracking-wider text-muted">Weekly points</h2>
+<figure class="rounded-card bg-surface p-3 shadow-card">
+  <svg viewBox="0 0 {{ h.trend.width }} {{ h.trend.height }}" class="trend w-full" role="img" aria-label="Weekly points for the last 12 weeks. The table below lists them.">
+    {% for t in h.trend.y_ticks %}
+    <line x1="30" x2="{{ h.trend.right - 6.0 }}" y1="{{ t.at }}" y2="{{ t.at }}" class="grid-line" />
+    <text x="24" y="{{ t.at + 3.0 }}" class="axis" text-anchor="end">{{ t.label }}</text>
+    {% endfor %}
+    {% for t in h.trend.x_ticks %}<text x="{{ t.at }}" y="{{ h.trend.height - 6.0 }}" class="axis" text-anchor="middle">{{ t.label }}</text>{% endfor %}
+    {% if not (h.trend.average|length == 0) %}<path d="{{ h.trend.average }}" class="line-avg" />{% endif %}
+    {% for s in h.trend.series %}
+    <path d="{{ s.path }}" class="{% if s.is_me %}line-me{% else %}line-other{% endif %}" />
+    {% for p in s.points %}<circle cx="{{ p.x }}" cy="{{ p.y }}" r="9" class="hit" data-tip="{{ p.tip }}" /><circle cx="{{ p.x }}" cy="{{ p.y }}" r="{% if s.is_me %}3{% else %}2.5{% endif %}" class="{% if s.is_me %}dot-me{% else %}dot-other{% endif %}" pointer-events="none" />{% endfor %}
+    <text x="{{ h.trend.right }}" y="{{ s.label_y + 3.0 }}" class="{% if s.is_me %}label-me{% else %}label-other{% endif %}">{{ s.name }}</text>
+    {% endfor %}
+  </svg>
+  <figcaption class="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 px-1 text-xs text-muted">
+    {% for s in h.trend.series %}<span class="inline-flex items-center gap-1.5"><svg width="18" height="6" aria-hidden="true"><line x1="0" x2="18" y1="3" y2="3" class="{% if s.is_me %}line-me{% else %}line-other{% endif %}" /></svg>{{ s.name }}</span>{% endfor %}
+    {% if not (h.trend.average|length == 0) %}<span class="inline-flex items-center gap-1.5"><svg width="18" height="6" aria-hidden="true"><line x1="0" x2="18" y1="3" y2="3" class="line-avg" /></svg>Your 4-week average</span>{% endif %}
+  </figcaption>
+</figure>
+<details class="mt-2">
+  <summary class="cursor-pointer px-1 text-xs font-semibold text-muted">Show as a table</summary>
+  <table class="mt-2 w-full rounded-card bg-surface text-sm shadow-card">
+    <thead><tr class="text-left text-xs text-muted"><th class="p-2 font-semibold">Week of</th>{% for t in h.table_head %}<th class="p-2 text-right font-semibold">{{ t }}</th>{% endfor %}</tr></thead>
+    <tbody>{% for r in h.table %}<tr class="border-t border-line"><td class="p-2">{{ r.week }}</td>{% for c in r.cells %}<td class="p-2 text-right tabular-nums">{{ c }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+  </table>
+</details>
+
+{# ── Team share of the shared work ── #}
+{% if (h.share|length) > 1 %}
+<h2 class="mb-2 mt-8 px-1 text-sm font-bold uppercase tracking-wider text-muted">Shared work · last 4 weeks</h2>
+<ul class="space-y-2 rounded-card bg-surface p-3 shadow-card">
+  {% for r in h.share %}
+  <li class="flex items-center gap-3">
+    {{ ui.avatar(r.member, size="size-7 text-xs") }}
+    <span class="w-20 truncate text-sm font-semibold">{{ r.member.name }}</span>
+    <span class="h-2.5 flex-1 overflow-hidden rounded-full bg-sunken"><span class="block h-full rounded-full bg-{{ r.member.color }}" style="width: {{ r.percent }}%"></span></span>
+    <span class="w-16 text-right text-xs font-bold tabular-nums">{{ r.percent }}% · {{ r.points }}</span>
+  </li>
+  {% endfor %}
+</ul>
+{% endif %}
+
+{# ── Tasks and shopping ── #}
+<div class="mt-8 grid grid-cols-2 gap-2">
+  <section class="rounded-card bg-surface p-3.5 shadow-card">
+    <h2 class="text-xs font-bold uppercase tracking-wider text-muted">Tasks</h2>
+    <p class="mt-1 text-2xl font-extrabold tabular-nums">{{ h.tasks.done }}</p>
+    <p class="text-xs text-muted">done{% if h.tasks.median_days is not none %}{% set m = h.tasks.median_days %} · usually in {{ m }} {% if m == 1 %}day{% else %}days{% endif %}{% endif %}</p>
+    {% if h.tasks.with_due > 0 %}<p class="mt-2 text-xs"><span class="font-bold">{{ h.tasks.on_time_percent }}%</span> <span class="text-muted">on time ({{ h.tasks.on_time }} of {{ h.tasks.with_due }})</span></p>{% endif %}
+    <p class="mt-1 text-xs text-muted">{{ h.tasks.open }} open{% if h.tasks.overdue > 0 %} · <span class="font-semibold text-red">{{ h.tasks.overdue }} overdue</span>{% endif %}</p>
+  </section>
+  <section class="rounded-card bg-surface p-3.5 shadow-card">
+    <h2 class="text-xs font-bold uppercase tracking-wider text-muted">Shopping</h2>
+    <p class="mt-1 text-2xl font-extrabold tabular-nums">{{ h.shop.trips }}</p>
+    <p class="text-xs text-muted">{% if h.shop.trips == 1 %}trip{% else %}trips{% endif %} · {{ h.shop.mine }} by you</p>
+    {% if h.shop.got + h.shop.missing > 0 %}<p class="mt-2 text-xs"><span class="font-bold">{{ h.shop.found_percent }}%</span> <span class="text-muted">found ({{ h.shop.got }} got, {{ h.shop.missing }} not)</span></p>{% endif %}
+  </section>
+</div>
+
+{# ── Each routine and habit ── #}
+<h2 class="mb-2 mt-8 px-1 text-sm font-bold uppercase tracking-wider text-muted">Routines & habits · 12 weeks</h2>
+<ul class="space-y-2">
+  {% for c in h.cards %}
+  <li class="rounded-card bg-surface p-3 shadow-card {% if c.archived %}opacity-70{% endif %}">
+    <div class="flex items-center gap-3">
+      <span class="grid size-10 shrink-0 place-items-center rounded-xl bg-sunken text-2xl leading-none" aria-hidden="true"><span class="emoji" style="--hue: {{ c.hue }}deg">{{ c.emoji }}</span></span>
+      <div class="min-w-0 flex-1">
+        <p class="truncate font-semibold">{{ c.title }}{% if c.archived %} <span class="text-xs font-normal text-muted">(archived)</span>{% endif %}</p>
+        <p class="text-xs text-muted">{{ c.summary }}{% if c.best_streak > 0 %} · best run {{ c.best_streak }}{% endif %}</p>
+      </div>
+      {% if c.streak > 0 %}<span class="inline-flex items-center gap-1 rounded-full bg-sunken px-2.5 py-1 text-xs font-bold tabular-nums" title="{{ c.streak }} in a row">{{ ui.icon("flame", class="size-3.5 text-orange") }}{{ c.streak }}</span>{% endif %}
+    </div>
+    <div class="heat-card mt-2.5" role="img" aria-label="{{ c.title }}: {{ c.summary }}{% if c.streak > 0 %}, {{ c.streak }} in a row{% endif %}">
+      {% for col in c.columns %}<span class="heat-col">{% for d in col %}<span class="cd cd-{{ d.state }} heat-{{ d.level }}" data-tip="{{ d.tip }}"></span>{% endfor %}</span>{% endfor %}
+    </div>
+  </li>
+  {% endfor %}
+</ul>
+<p class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 px-1 text-xs text-muted" aria-hidden="true">
+  <span class="inline-flex items-center gap-1.5"><span class="cd cd-done heat-4"></span>Done</span>
+  <span class="inline-flex items-center gap-1.5"><span class="cd cd-missed"></span>Missed</span>
+  <span class="inline-flex items-center gap-1.5"><span class="cd cd-off"></span>Not due</span>
+  <span class="inline-flex items-center gap-1.5"><span class="cd cd-zero"></span>Habit, none that day</span>
+</p>
+
+{% if not (h.done_tasks|length == 0) %}
+<h2 class="mb-2 mt-8 px-1 text-sm font-bold uppercase tracking-wider text-muted">Done tasks</h2>
+<ul class="space-y-2">
+  {% for t in h.done_tasks %}
+  <li class="d-{{ t.difficulty }} rounded-card bg-surface shadow-card">
+    <details class="group">
+      <summary class="flex cursor-pointer list-none items-center gap-3 p-3">
+        <span class="grid size-10 shrink-0 place-items-center rounded-xl bg-sunken text-2xl leading-none" aria-hidden="true"><span class="emoji" style="--hue: {{ t.hue }}deg">{{ t.emoji }}</span></span>
+        <span class="min-w-0 flex-1">
+          <span class="block font-semibold leading-snug break-words">{{ t.title }}</span>
+          <span class="mt-0.5 block text-xs text-muted">{{ t.day }} · {{ t.by }}{% if t.took is not none %}{% set took = t.took %} · took {{ took }}{% endif %}</span>
+        </span>
+        <span class="shrink-0 text-sm font-extrabold tabular-nums text-green">+{{ t.points }}</span>
+        {{ ui.icon("chevron-down", class="size-4 shrink-0 text-muted transition-transform group-open:rotate-180") }}
+      </summary>
+      <div class="space-y-2 px-3 pb-3 pl-[4.25rem] text-sm">
+        <p class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">{{ ui.pips(t.difficulty) }}{% if t.due is not none %}{% set d = t.due %}<span>Due {{ d }}</span>{% endif %}{% if t.shared %}<span class="inline-flex items-center gap-1">{{ ui.icon("users", class="size-3.5") }}Shared</span>{% endif %}</p>
+        {% if t.notes is not none %}{% set n = t.notes %}<p class="whitespace-pre-line break-words">{{ n }}</p>{% endif %}
+        {% if not (t.steps|length == 0) %}
+        <ul class="space-y-1">
+          {% for s in t.steps %}<li class="flex items-start gap-2"><span class="mt-0.5 grid size-4 shrink-0 place-items-center rounded border-2 {% if s.done %}border-green bg-green text-bg{% else %}border-line-strong{% endif %}" aria-hidden="true">{% if s.done %}{{ ui.icon("check", class="size-3") }}{% endif %}</span><span class="break-words {% if s.done %}text-muted line-through decoration-green{% endif %}">{{ s.title }}</span><span class="sr-only">{% if s.done %}(done){% else %}(not done){% endif %}</span></li>{% endfor %}
+        </ul>
+        {% endif %}
+      </div>
+    </details>
+  </li>
+  {% endfor %}
+</ul>
+{% endif %}
+
+<section class="mt-10 border-t border-line pt-5">
+  <h2 class="px-1 text-sm font-bold">Your data</h2>
+  <p class="mt-1 px-1 text-xs text-muted">Everything you can see: cards (archived too) with their subtasks, every check and tap and who did it, and your lists.</p>
+  <div class="mt-3 flex flex-wrap gap-2">
+    <a href="/history/export.json" download class="inline-flex items-center gap-2 rounded-full border border-line-strong px-4 py-2 text-sm font-semibold active:bg-sunken" hx-boost="false">{{ ui.icon("archive", class="size-4") }}Download JSON</a>
+    <a href="/history/export.csv" download class="inline-flex items-center gap-2 rounded-full border border-line px-4 py-2 text-sm font-semibold text-muted active:bg-sunken" hx-boost="false">Completions as CSV</a>
+  </div>
+</section>
+{% endblock %}

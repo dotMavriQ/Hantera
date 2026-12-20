@@ -1,0 +1,10 @@
+<a href="/week" id="today-summary" class="mt-5 block rounded-card bg-surface p-4 shadow-card"{% if oob %} hx-swap-oob="true"{% endif %}>
+  <div class="flex items-center justify-between text-sm">
+    <span class="font-semibold">{% if t.summary.total == 0 %}Nothing due today{% elif t.summary.done == t.summary.total %}All clear for today 🎉{% else %}{{ t.summary.done }} of {{ t.summary.total }} done{% endif %}</span>
+    <span class="inline-flex items-center gap-1.5 font-bold tabular-nums text-yellow">{{ ui.icon("trophy", class="size-4") }}{{ t.summary.week_points }} pts · #{{ t.summary.week_rank }}</span>
+  </div>
+  <div class="mt-3 h-2.5 overflow-hidden rounded-full bg-sunken" role="progressbar" aria-label="Done today" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ t.summary.percent }}">
+    <div class="h-full rounded-full bg-green transition-all duration-500" style="width: {{ t.summary.percent }}%"></div>
+  </div>
+  <p class="mt-2 text-xs text-muted">+{{ t.summary.points_today }} today · resets at {{ t.summary.rollover }}</p>
+</a>

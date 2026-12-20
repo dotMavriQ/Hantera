@@ -1,0 +1,35 @@
+{% extends "auth._layout" %}
+{% block title %}{% if invite %}Welcome{% else %}New password{% endif %} · Hantera{% endblock %}
+{% block tagline %}{% if valid and invite %}Welcome, {{ name }}! Choose a password to get started.{% elif valid %}Choose a new password, {{ name }}.{% else %}This link doesn't work any more.{% endif %}{% endblock %}
+{% block content %}
+{% if valid %}
+<form method="post" action="/reset/{{ token }}" class="rounded-card bg-surface p-5 shadow-card">{{ csrf_field() }}
+  {% if error is not none %}{% set e = error %}<p class="mb-4 rounded-2xl bg-red/10 px-4 py-3 text-sm font-semibold text-red" role="alert">{{ e }}</p>{% endif %}
+  {# The email is here for password managers, so they save the new password under the right login. #}
+  <input type="email" name="username" value="{{ email }}" autocomplete="username" readonly hidden>
+  <p class="px-1 text-xs font-bold uppercase tracking-wider text-muted">Signing in as</p>
+  <p class="px-1 font-semibold">{{ email }}</p>
+  <label class="mt-4 block">
+    <span class="px-1 text-xs font-bold uppercase tracking-wider text-muted">{% if invite %}Password{% else %}New password{% endif %}</span>
+    <span class="relative mt-1 block">
+      <input name="password" type="password" required minlength="{{ min }}" maxlength="200" autocomplete="new-password" autofocus data-password
+             class="w-full rounded-2xl border border-line bg-bg py-3.5 pl-4 pr-20 text-base font-semibold focus:border-line-strong focus:outline-none" aria-describedby="pw-hint">
+      <button type="button" data-show-password class="absolute right-2 top-1/2 -translate-y-1/2 rounded-xl px-3 py-1.5 text-xs font-bold text-muted active:bg-sunken" aria-pressed="false">Show</button>
+    </span>
+    <span id="pw-hint" class="mt-1.5 block px-1 text-xs text-muted">At least {{ min }} characters. A few random words works well.</span>
+  </label>
+  <label class="mt-4 block">
+    <span class="px-1 text-xs font-bold uppercase tracking-wider text-muted">Once more</span>
+    <input name="confirm" type="password" required minlength="{{ min }}" maxlength="200" autocomplete="new-password" data-password
+           class="mt-1 w-full rounded-2xl border border-line bg-bg px-4 py-3.5 text-base font-semibold focus:border-line-strong focus:outline-none">
+  </label>
+  <button class="mt-5 w-full rounded-2xl bg-fg py-4 text-base font-extrabold text-bg transition active:scale-[0.98]">{% if invite %}Start using Hantera{% else %}Save{% endif %}</button>
+</form>
+{% else %}
+<div class="rounded-card bg-surface p-5 text-center shadow-card">
+  <p class="text-4xl">⌛</p>
+  <p class="mt-3 text-sm text-muted">Links expire (an hour for password resets, a week for invites), and each one works once. Ask for a fresh one:</p>
+  <a href="/forgot" class="mt-4 inline-block rounded-2xl bg-fg px-5 py-3 text-sm font-extrabold text-bg">Send me a new link</a>
+</div>
+{% endif %}
+{% endblock %}

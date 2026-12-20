@@ -1,0 +1,58 @@
+{% extends "base" %}
+{% import "macros.ui" as ui %}
+{% block title %}Lists · Hantera{% endblock %}
+{% block content %}
+<header class="flex items-end justify-between pt-2">
+  <div>
+    <p class="text-sm font-semibold text-muted">Shopping & wishes</p>
+    <h1 class="text-4xl font-extrabold tracking-tight">Lists</h1>
+  </div>
+  <button type="button" data-open-dialog="new-list" class="mb-1 inline-flex items-center gap-1.5 rounded-full bg-fg px-4 py-2.5 text-sm font-bold text-bg active:scale-95 transition">{{ ui.icon("plus", class="size-4") }}New list</button>
+</header>
+
+{% if not (lists|length == 0) %}
+<ul class="mt-6 space-y-2">
+  {% for l in lists %}
+  <li>
+    <a href="/lists/{{ l.id }}" class="flex items-center gap-3 rounded-card bg-surface p-3 shadow-card active:scale-[0.99] transition">
+      <span class="grid size-12 shrink-0 place-items-center rounded-2xl bg-sunken text-[2.15rem] leading-none" aria-hidden="true"><span class="emoji" style="--hue: {{ l.hue }}deg">{{ l.emoji }}</span></span>
+      <span class="min-w-0 flex-1">
+        <span class="block truncate font-bold">{{ l.title }}</span>
+        <span class="mt-0.5 flex items-center gap-1.5 text-xs text-muted">
+          <span class="truncate">{% if l.wish %}Wishlist · {{ l.open }} {% if l.open == 1 %}wish{% else %}wishes{% endif %}{% else %}{% if l.total == 0 %}Empty{% elif l.open == 0 %}All got{% else %}{{ l.open }} to get{% endif %}{% endif %} · {{ l.owner }}</span>
+          {% if l.shared %}<span class="inline-flex shrink-0 items-center" title="Shared with the team">{{ ui.icon("users", class="size-3.5") }}<span class="sr-only">Shared</span></span>{% else %}<span class="inline-flex shrink-0 items-center" title="Private">{{ ui.icon("lock", class="size-3.5") }}<span class="sr-only">Private</span></span>{% endif %}
+        </span>
+      </span>
+      {% if not l.wish and l.open > 0 %}<span class="grid min-w-8 place-items-center rounded-full bg-sunken px-2 py-1 text-sm font-extrabold tabular-nums">{{ l.open }}</span>{% endif %}
+      {{ ui.icon("chevron-right", class="size-5 text-muted") }}
+    </a>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<div class="mt-16 text-center">
+  <p class="text-5xl">🛒</p>
+  <p class="mt-4 text-lg font-bold">No lists yet</p>
+  <p class="mt-1 text-sm text-muted">Make a shopping list to fill together, or a wishlist to share.</p>
+</div>
+{% endif %}
+
+<dialog id="new-list" class="sheet m-0 mt-auto w-full max-w-none bg-transparent p-0 text-fg sm:mx-auto sm:mb-6 sm:max-w-xl" aria-labelledby="new-list-title">
+  <form method="post" action="/lists" class="max-h-[92dvh] overflow-y-auto overscroll-contain rounded-t-3xl bg-bg px-4 pt-2 shadow-sheet safe-b sm:rounded-3xl" hx-boost="false">
+    {{ ui.csrf(shell.csrf) }}
+    {{ ui.sheet_grip() }}
+    <div class="flex items-center justify-between">
+      <h2 id="new-list-title" class="text-lg font-extrabold">New list</h2>
+      <button type="button" data-close-dialog class="grid size-10 place-items-center rounded-full text-muted active:bg-sunken" aria-label="Close">{{ ui.icon("x") }}</button>
+    </div>
+    <fieldset class="mt-2 grid grid-cols-2 gap-1 rounded-2xl bg-sunken p-1 text-sm font-bold text-muted">
+      <legend class="sr-only">Kind</legend>
+      <label class="seg"><input type="radio" name="kind" value="shopping" class="sr-only" checked><span class="flex items-center justify-center gap-2 rounded-xl py-2 transition">{{ ui.icon("cart", class="size-4") }}Shopping</span></label>
+      <label class="seg"><input type="radio" name="kind" value="wish" class="sr-only"><span class="flex items-center justify-center gap-2 rounded-xl py-2 transition">{{ ui.icon("gift", class="size-4") }}Wishlist</span></label>
+    </fieldset>
+    {{ ui.emoji_field("list", "{\"shopping\":\"🛒\",\"wish\":\"🎁\"}", "Name it — Groceries, Birthday…", maxlength=80) }}
+    {{ ui.share_toggle(checked=true) }}
+    <button class="mt-4 mb-2 w-full rounded-2xl bg-fg py-4 text-base font-extrabold text-bg active:scale-[0.98] transition">Make list</button>
+  </form>
+</dialog>
+{% endblock %}

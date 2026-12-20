@@ -1,0 +1,23 @@
+{% extends "auth._layout" %}
+{% block title %}Forgot password · Hantera{% endblock %}
+{% block tagline %}It happens. We'll email you a link.{% endblock %}
+{% block content %}
+{% if sent %}
+<div class="rounded-card bg-surface p-5 text-center shadow-card" role="status">
+  <p class="text-4xl">📬</p>
+  <p class="mt-3 font-bold">Check your inbox</p>
+  <p class="mt-1 text-sm text-muted">If that address has an account, a link to choose a new password is on its way. It works for an hour, once.</p>
+</div>
+{% else %}
+<form method="post" action="/forgot" class="rounded-card bg-surface p-5 shadow-card">{{ csrf_field() }}
+  {% if error is not none %}{% set e = error %}<p class="mb-4 rounded-2xl bg-red/10 px-4 py-3 text-sm font-semibold text-red" role="alert">{{ e }}</p>{% endif %}
+  <label class="block">
+    <span class="px-1 text-xs font-bold uppercase tracking-wider text-muted">Your email</span>
+    <input name="email" type="email" required autofocus autocomplete="username" inputmode="email" autocapitalize="none" spellcheck="false"
+           class="mt-1 w-full rounded-2xl border border-line bg-bg px-4 py-3.5 text-base font-semibold focus:border-line-strong focus:outline-none">
+  </label>
+  <button class="mt-5 w-full rounded-2xl bg-fg py-4 text-base font-extrabold text-bg transition active:scale-[0.98]">Send me a link</button>
+</form>
+{% endif %}
+<p class="mt-6 text-center text-sm"><a href="/login" class="font-semibold text-muted underline-offset-2 hover:underline">Back to sign in</a></p>
+{% endblock %}

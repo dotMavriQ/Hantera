@@ -1,0 +1,47 @@
+{# The items of one list. Polls while the page is visible and nothing is being touched (js/app.js
+   holds the poll back otherwise); an unchanged list answers 204 and nothing moves. #}
+<section id="items" class="mt-2" data-poll
+         hx-get="/lists/{{ items.list.id }}/items?v={{ items.list.version }}"
+         hx-trigger="every 4s, focus from:window"
+         hx-swap="outerHTML">
+  {% if (items|length == 0) %}
+  <div class="mt-12 text-center">
+    <p class="text-5xl">{% if items.list.wish %}🎁{% else %}📝{% endif %}</p>
+    <p class="mt-4 font-bold">Nothing here yet</p>
+    <p class="mt-1 text-sm text-muted">{% if items.list.wish %}Add things you'd love — paste a link and it's saved with it.{% else %}Type above and press Enter. The field stays ready for the next one.{% endif %}</p>
+  </div>
+  {% endif %}
+
+  {% if not (items.open|length == 0) %}
+  <ul class="space-y-1.5">
+    {% for i in items.open %}{{ ui.list_item(i, items.list.id) }}{% endfor %}
+  </ul>
+  {% endif %}
+
+  {% if not (items.missing|length == 0) %}
+  <h2 class="mb-2 mt-6 flex items-center justify-between px-1 text-sm font-bold uppercase tracking-wider text-yellow">
+    <span>Couldn't find</span><span class="text-xs tabular-nums">{{ (items.missing|length) }}</span>
+  </h2>
+  <ul class="space-y-1.5">
+    {% for i in items.missing %}{{ ui.list_item(i, items.list.id) }}{% endfor %}
+  </ul>
+  {% endif %}
+
+  {% if not (items.got|length == 0) %}
+  <h2 class="mb-2 mt-6 flex items-center justify-between px-1 text-sm font-bold uppercase tracking-wider text-muted">
+    <span>{% if items.list.wish %}Got{% else %}In the basket{% endif %}</span><span class="text-xs tabular-nums">{{ (items.got|length) }}</span>
+  </h2>
+  <ul class="space-y-1.5">
+    {% for i in items.got %}{{ ui.list_item(i, items.list.id) }}{% endfor %}
+  </ul>
+  {% endif %}
+
+  {% if not (items.got|length == 0) or not (items.missing|length == 0) %}
+  <form class="mt-6" hx-post="/lists/{{ items.list.id }}/finish" hx-target="#items" hx-swap="outerHTML" data-confirm="{{ items.finish_question }}">
+    <button class="flex w-full items-center justify-center gap-2 rounded-2xl border border-line-strong py-3.5 text-sm font-bold active:bg-sunken">
+      {{ ui.icon("check", class="size-4") }}{% if items.list.wish %}Clear got wishes{% else %}Done shopping{% endif %}
+    </button>
+  </form>
+  {% endif %}
+  <p class="mt-4 px-1 text-center text-xs text-muted">Tap the circle when you've got it. Hold it if you couldn't find it.</p>
+</section>

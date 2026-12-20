@@ -1,0 +1,44 @@
+{% extends "base" %}
+{% import "macros.ui" as ui %}
+{% block title %}Week · Hantera{% endblock %}
+{% block content %}
+<header class="flex items-center justify-between pt-2">
+  <a href="/week?back={{ w.back + 1 }}" class="grid size-10 place-items-center rounded-full text-muted active:bg-sunken" aria-label="Previous week">{{ ui.icon("chevron-left") }}</a>
+  <div class="text-center">
+    <p class="text-sm font-semibold text-muted">{{ w.range }}</p>
+    <h1 class="text-3xl font-extrabold tracking-tight">{{ w.title }}</h1>
+  </div>
+  {% if w.back > 0 %}
+  <a href="/week{% if w.back > 1 %}?back={{ w.back - 1 }}{% endif %}" class="grid size-10 place-items-center rounded-full text-muted active:bg-sunken" aria-label="Next week">{{ ui.icon("chevron-right") }}</a>
+  {% else %}<span class="size-10"></span>{% endif %}
+</header>
+
+<ol class="mt-6 space-y-2">
+  {% for r in w.board %}
+  <li class="flex items-center gap-3 rounded-card bg-surface p-3 pr-4 shadow-card {% if r.is_me %}ring-2 ring-line-strong{% endif %}">
+    <span class="w-6 text-center text-lg font-extrabold tabular-nums {% if loop.first and r.points > 0 %}text-yellow{% else %}text-muted{% endif %}">{% if loop.first and r.points > 0 %}{{ ui.icon("trophy", class="size-5 mx-auto") }}<span class="sr-only">First</span>{% else %}{{ loop.index }}{% endif %}</span>
+    {{ ui.avatar(r.member, size="size-10 text-base") }}
+    <div class="min-w-0 flex-1">
+      <p class="font-bold">{{ r.member.name }}{% if r.is_me %} <span class="text-xs font-semibold text-muted">(you)</span>{% endif %}</p>
+      <div class="mt-1.5 h-2 overflow-hidden rounded-full bg-sunken"><div class="h-full rounded-full bg-{{ r.member.color }}" style="width: {{ r.percent }}%"></div></div>
+    </div>
+    <span class="text-right"><span class="block text-xl font-extrabold tabular-nums">{{ r.points }}</span><span class="block text-xs text-muted">{{ r.cleared }} cleared</span></span>
+  </li>
+  {% endfor %}
+</ol>
+
+<h2 class="mb-2 mt-8 px-1 text-sm font-bold uppercase tracking-wider text-muted">Day by day</h2>
+<div class="grid grid-cols-7 gap-1.5 rounded-card bg-surface p-3 shadow-card">
+  {% for d in w.days %}
+  <div class="flex flex-col items-center gap-1.5">
+    <span class="text-xs font-bold {% if d.is_today %}text-fg{% else %}text-muted{% endif %}">{{ d.label }}</span>
+    <div class="flex h-24 w-full items-end justify-center rounded-lg bg-sunken p-1">
+      <div class="w-full rounded-md {% if d.is_today %}bg-green{% else %}bg-line-strong{% endif %}" style="height: {{ d.percent }}%"></div>
+    </div>
+    <span class="text-xs font-semibold tabular-nums text-muted">{{ d.points }}</span>
+  </div>
+  {% endfor %}
+</div>
+<p class="mt-3 px-1 text-xs text-muted">{% if w.back == 0 %}Points lock in at {{ rollover }} each morning. The week closes Sunday night.{% else %}Final.{% endif %}</p>
+<a href="/history" class="mt-8 flex items-center justify-center gap-1.5 py-2 text-sm font-semibold text-muted underline-offset-4 hover:underline">Stats, history & export{{ ui.icon("chevron-right", class="size-4") }}</a>
+{% endblock %}
