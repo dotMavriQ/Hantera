@@ -425,3 +425,27 @@ async fn a_dead_device_is_dropped_after_five_failures(_app: Application) {
     assert!(store::of_user(ann.id).await.expect("devices").is_empty());
     let _: At = hantera().await.now();
 }
+
+#[laravel::test]
+async fn the_backup_keeps_goals_and_times_of_day(app: Application) {
+    let ann = person("ann@example.test", "Ann").await;
+    let day = today(&ann).await;
+    let f = cards::CardForm {
+        kind: "habit".into(),
+        title: "Water".into(),
+        daily_cap: Some("10".into()),
+        per_day: Some("8".into()),
+        parts: vec!["day".into()],
+        ..Default::default()
+    };
+    let fields = f.fields(Kind::Habit, day).expect("fields");
+    cards::create(ann.id, Kind::Habit, false, &fields, None, hantera().await.now()).await.expect("card");
+    let session = sign_in(&app, "ann@example.test").await;
+    let res = app.get("/history/export.json").with_cookies_from(&session).await;
+    res.assert_ok();
+    let json: serde_json::Value = serde_json::from_str(&res.text()).expect("json");
+    let card = &json["cards"][0];
+    assert_eq!(card["per_day"], 8);
+    assert_eq!(card["parts"], "day");
+    assert_eq!(card["daily_cap"], 10);
+}

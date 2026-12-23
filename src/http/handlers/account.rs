@@ -521,6 +521,7 @@ pub async fn export_json(state: AppState, me: Me) -> AppResult<Response> {
         "SELECT COALESCE(json_group_array(json_object('id', c.id, 'owner', u.name, 'kind', c.kind, 'title', c.title, \
          'notes', c.notes, 'difficulty', c.difficulty, 'shared', json(CASE c.shared WHEN 1 THEN 'true' ELSE 'false' END), \
          'recurrence', json(c.recurrence), 'start_on', c.start_on, 'due_on', c.due_on, 'daily_cap', c.daily_cap, \
+         'per_day', c.per_day, 'parts', c.parts, \
          'emoji', c.emoji, 'emoji_hue', c.emoji_hue, 'archived_at', c.archived_at, 'created_at', c.created_at, \
          'subtasks', (SELECT json_group_array(json_object('title', s.title, 'done', s.done)) FROM subtasks s WHERE s.card_id = c.id))), '[]') \
          FROM cards c JOIN users u ON u.id = c.user_id WHERE c.deleted_at IS NULL AND (c.user_id = {id} OR c.shared = 1)"

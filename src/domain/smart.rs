@@ -334,8 +334,9 @@ pub fn assess(item: &Item, day: Waking, profile: Option<&Profile>, now: i32, ign
     }
     let reason = match item.need {
         Need::DueToday => "Due today".to_string(),
+        // Late tasks don't fade and don't back off: they stay worth a reminder until done.
         Need::Overdue(d) => {
-            score *= 0.8;
+            score = score.max(THRESHOLD + 0.05 * (d.min(14) as f64 / 14.0));
             if d == 1 { "Was due yesterday".to_string() } else { format!("{d} days overdue") }
         }
         Need::Times(_) if paced => format!("{} of {n} so far, about {expected} by now", item.done),
@@ -362,7 +363,9 @@ pub fn assess(item: &Item, day: Waking, profile: Option<&Profile>, now: i32, ign
             }
         }
     };
-    score *= 0.5f64.powi(i32::try_from(ignored.min(3)).unwrap_or(3));
+    if !matches!(item.need, Need::Overdue(_)) {
+        score *= 0.5f64.powi(i32::try_from(ignored.min(3)).unwrap_or(3));
+    }
     Some(Candidate { card_id: item.card_id, score: score.min(1.0), reason, owed })
 }
 
@@ -496,6 +499,16 @@ mod tests {
         let late = assess(&item(Need::Overdue(3), 0, ""), DAY, None, at(10, 0), 0).unwrap();
         assert_eq!(late.reason, "3 days overdue");
         assert!(late.score < assess(&due, DAY, None, at(14, 0), 0).unwrap().score + 0.5);
+    }
+
+    #[test]
+    fn overdue_tasks_nag_until_done() {
+        let late = item(Need::Overdue(52), 0, "");
+        for now in [at(9, 0), at(13, 0), at(21, 45)] {
+            let c = assess(&late, DAY, None, now, 3).unwrap();
+            assert!(c.score >= THRESHOLD, "{now}: {}", c.score);
+        }
+        assert!(assess(&late, DAY, None, at(8, 0), 0).is_none(), "not before the day has started");
     }
 
     #[test]
