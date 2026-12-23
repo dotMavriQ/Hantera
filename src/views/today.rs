@@ -76,12 +76,6 @@ impl CardView {
         self.state == "done" || self.state == "later"
     }
 
-    /// For the habit's cap pips: which of `0..cap` are filled.
-    #[must_use]
-    pub fn cap_pips(&self) -> Vec<bool> {
-        (0..self.cap.unwrap_or(0)).map(|i| i < self.count).collect()
-    }
-
     /// For a routine done several times a day: which of them are done.
     #[must_use]
     pub fn times_pips(&self) -> Vec<bool> {
@@ -711,6 +705,6 @@ impl CardFormView {
     }
 }
 
-crate::computed!(CardView { sub_left, blocked, muted, cap_pips, times_pips });
+crate::computed!(CardView { sub_left, blocked, muted, times_pips });
 
 crate::computed!(CardFormView { share_note, emoji_defaults });

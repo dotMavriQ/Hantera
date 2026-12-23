@@ -49,9 +49,9 @@
   </div>
   <div class="flex items-center justify-between gap-3 px-4 py-3">
     <span class="min-w-0 flex-1"><span class="block text-sm font-semibold">Your day</span><span class="block text-xs text-muted">When you're up. Nothing is sent outside it, except set times.</span></span>
-    <select name="quiet_end" aria-label="Up from" class="rounded-xl border border-line bg-bg px-2 py-1.5 text-sm">{% for hr in range(0, 24) %}<option value="{{ hr }}" {% if hr == prefs.quiet_end %}selected{% endif %}>{{ hr }}:00</option>{% endfor %}</select>
+    <select name="quiet_end" aria-label="Up from" class="rounded-xl border border-line bg-bg px-2 py-1.5 text-sm">{% for hr in range(0, 24) %}<option value="{{ hr }}" {% if hr == prefs.quiet_end %}selected{% endif %}>{{ "%02d"|format(hr) }}:00</option>{% endfor %}</select>
     <span class="text-xs text-muted">to</span>
-    <select name="quiet_start" aria-label="Asleep from" class="rounded-xl border border-line bg-bg px-2 py-1.5 text-sm">{% for hr in range(0, 24) %}<option value="{{ hr }}" {% if hr == prefs.quiet_start %}selected{% endif %}>{{ hr }}:00</option>{% endfor %}</select>
+    <select name="quiet_start" aria-label="Asleep from" class="rounded-xl border border-line bg-bg px-2 py-1.5 text-sm">{% for hr in range(0, 24) %}<option value="{{ hr }}" {% if hr == prefs.quiet_start %}selected{% endif %}>{{ "%02d"|format(hr) }}:00</option>{% endfor %}</select>
   </div>
   <div class="flex items-center justify-between gap-4 px-4 py-3">
     <label class="min-w-0 flex-1" for="p-morning"><span class="block text-sm font-semibold">Morning plan</span><span class="block text-xs text-muted">What's due today, once.</span></label>

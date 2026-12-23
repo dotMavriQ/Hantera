@@ -61,18 +61,26 @@
     if (!form) return;
     if (e.target.name === "due_in") {
       const due = form.querySelector("[name=due_on]");
-      if (e.target.value === "") { due.value = ""; return; }
+      if (e.target.value === "") { due.value = ""; due.dispatchEvent(new Event("input", { bubbles: true })); return; }
       const d = new Date();
       if (d.getHours() < 6) d.setDate(d.getDate() - 1);
       d.setDate(d.getDate() + Number(e.target.value));
       due.value = d.toLocaleDateString("sv-SE");
+      // Tell the sheet's sentence the date changed.
+      due.dispatchEvent(new Event("input", { bubbles: true }));
     }
     if (e.target.name === "due_on") form.querySelectorAll("[name=due_in]").forEach((r) => (r.checked = false));
   });
 
   // Several times a day can't share one set time: the sheet hides it (app.css, data-many).
-  const many = (form) => form.toggleAttribute("data-many", Number(form.querySelector("[name=per_day]")?.value) > 1);
-  document.addEventListener("input", (e) => { if (e.target.name === "per_day") many(e.target.closest(".card-form")); });
+  // A one-off gets a time only once it has a date (data-dated).
+  const many = (form) => {
+    if (!form) return;
+    form.toggleAttribute("data-many", Number(form.querySelector("[name=per_day]")?.value) > 1);
+    form.toggleAttribute("data-dated", !!form.querySelector("[name=due_on]")?.value);
+  };
+  document.addEventListener("input", (e) => { if (["per_day", "due_on"].includes(e.target.name)) many(e.target.closest(".card-form")); });
+  document.addEventListener("change", (e) => { if (["due_in", "due_on"].includes(e.target.name)) many(e.target.closest(".card-form")); });
   document.addEventListener("htmx:load", (e) => e.detail.elt.querySelectorAll?.(".card-form").forEach(many));
   document.querySelectorAll(".card-form").forEach(many);
 

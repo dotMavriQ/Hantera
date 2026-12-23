@@ -329,6 +329,12 @@
 }
 
 
+/* A one-off only gets a time once it has a date (js/app.js sets data-dated). */
+.card-form:has([name="often"][value="once"]:checked) .for-repeat-hint,
+.card-form:has([name="often"][value="once"]:checked):not([data-dated]) .for-when {
+  display: none;
+}
+
 @view-transition { navigation: auto; }
 /* The bottom bar is the same on every page: it stays put instead of cross-fading. */
 nav[aria-label="Main"] { view-transition-name: main-nav; }

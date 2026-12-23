@@ -127,6 +127,15 @@ impl Plan {
         }
     }
 
+    /// The short form for lists: how often, plus a set time if there is one.
+    #[must_use]
+    pub fn short(&self, today: NaiveDate) -> String {
+        match self.at {
+            Some(at) if self.kind != Kind::Habit => format!("{} · {}", self.how_often(today), clock(at)),
+            _ => self.how_often(today),
+        }
+    }
+
     #[must_use]
     pub fn sentence(&self, today: NaiveDate) -> String {
         format!("{} · {}", self.how_often(today), self.reminder())

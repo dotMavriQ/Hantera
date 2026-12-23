@@ -371,7 +371,7 @@ pub async fn settings(
         _ => None,
     };
     render(&SettingsPage {
-        shell: Shell::new(&me.user, "Team", &me.session.csrf_token, state.version, day),
+        shell: Shell::new(&me.user, "Settings", &me.session.csrf_token, state.version, day),
         notice,
         error,
         devices,

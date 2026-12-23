@@ -74,7 +74,7 @@ struct CardsPage {
 }
 
 fn row(c: &Card, team: &[crate::models::User], me: i64, today: chrono::NaiveDate, reminders: bool) -> CardRow {
-    let detail = c.plan(reminders).sentence(today);
+    let detail = c.plan(reminders).short(today);
     CardRow {
         id: c.id,
         title: c.title.clone(),

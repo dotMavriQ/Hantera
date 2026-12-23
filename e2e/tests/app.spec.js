@@ -171,5 +171,12 @@ test("the card sheet asks how often and says back what will happen", async ({ pa
   await sheet.getByText("Every few days", { exact: true }).click();
   await expect(sheet.getByText("Count from the last time")).toBeVisible();
   await expect(sentence).toContainText("after the last time");
+  // Once: the quick date chips count, and a time shows up only with a date.
+  await sheet.getByText("Once", { exact: true }).click();
+  await expect(sheet.getByText("At a set time", { exact: true })).toBeHidden();
+  await sheet.getByText("Tomorrow", { exact: true }).click();
+  // (The test server's clock is pinned, so the browser's tomorrow shows as a date.)
+  await expect(sentence).toHaveText(/^Once, by .+ · reminder at 17:00$/);
+  await expect(sheet.getByText("At a set time", { exact: true })).toBeVisible();
   await w.none();
 });

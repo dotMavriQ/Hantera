@@ -209,12 +209,8 @@
     <span class="sr-only">Edit: </span>
     <span class="block font-semibold leading-snug break-words" data-card-title>{{ c.title }}</span>
     <span class="mt-1 flex items-center gap-1.5 text-xs text-muted">
-      {% if c.cap is not none %}{% set cap = c.cap %}
-        <span class="flex gap-0.5" aria-hidden="true">{% for on in c.cap_pips %}<span class="h-1.5 w-2.5 rounded-full {% if on %}pip-on{% else %}pip{% endif %}"></span>{% endfor %}</span>
-        <span>{% if c.state == "capped" %}<span class="font-semibold text-green">All {{ cap }} done</span>{% else %}{{ c.count }} of {{ cap }}{% endif %}</span>
-      {% else %}
-        {{ pips(c.difficulty) }}<span>{% if c.count == 0 %}Not yet today{% elif c.count == 1 %}Once today{% else %}{{ c.count }}× today{% endif %}</span>
-      {% endif %}
+      {# A limit isn't a goal: only the count shows, and the limit only once it's reached. #}
+      {{ pips(c.difficulty) }}<span>{% if c.state == "capped" %}<span class="font-semibold text-green">{{ c.count }}× today · that's the limit</span>{% elif c.count == 0 %}Not yet today{% elif c.count == 1 %}Once today{% elif c.count == 2 %}Twice today{% else %}{{ c.count }}× today{% endif %}</span>
       {% if c.shared %}<span class="inline-flex shrink-0 items-center" title="Shared with the team">{{ icon("users", class="size-3.5") }}<span class="sr-only">Shared</span></span>{% endif %}
     </span>
   </button>
@@ -332,7 +328,7 @@
         <label class="chip for-at"><input type="checkbox" name="at_on" value="1" class="sr-only" {% if f.at_time|length > 0 %}checked{% endif %}><span class="block rounded-full border border-line bg-surface px-3.5 py-2 transition">At a set time</span></label>
         <input type="time" name="at_time" value="{% if f.at_time|length > 0 %}{{ f.at_time }}{% else %}17:00{% endif %}" step="300" aria-label="Time" class="for-at-time rounded-full border border-line bg-surface px-3.5 py-2">
       </div>
-      <p class="mt-1.5 px-1 text-xs text-muted">Nothing picked: any time. A set time always reminds you then.</p>
+      <p class="mt-1.5 px-1 text-xs text-muted"><span class="for-repeat-hint">Nothing picked: any time. A set time always reminds you then.</span><span class="for-once">A reminder at that time on the day it's due.</span></p>
     </fieldset>
 
     <p class="plan mt-5 flex items-start gap-2 rounded-2xl bg-sunken px-4 py-3 text-sm font-semibold" aria-live="polite">
