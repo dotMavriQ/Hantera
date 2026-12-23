@@ -54,7 +54,7 @@
     <select name="quiet_start" aria-label="Asleep from" class="rounded-xl border border-line bg-bg px-2 py-1.5 text-sm">{% for hr in range(0, 24) %}<option value="{{ hr }}" {% if hr == prefs.quiet_start %}selected{% endif %}>{{ "%02d"|format(hr) }}:00</option>{% endfor %}</select>
   </div>
   <div class="flex items-center justify-between gap-4 px-4 py-3">
-    <label class="min-w-0 flex-1" for="p-morning"><span class="block text-sm font-semibold">Morning plan</span><span class="block text-xs text-muted">What's due today, once.</span></label>
+    <label class="min-w-0 flex-1" for="p-morning"><span class="block text-sm font-semibold">Morning plan</span><span class="block text-xs text-muted">What's due today, dates included, once.</span></label>
     <select name="morning_hour" aria-label="Morning plan time" class="rounded-xl border border-line bg-bg px-2 py-1.5 text-sm">{% for hr in range(5, 13) %}<option value="{{ hr }}" {% if hr == prefs.morning_hour %}selected{% endif %}>{{ "%02d"|format(hr) }}:00</option>{% endfor %}</select>
     <input id="p-morning" type="checkbox" name="morning" value="on" class="peer sr-only" {% if prefs.morning %}checked{% endif %}>
     <label for="p-morning" class="relative h-7 w-12 shrink-0 cursor-pointer rounded-full bg-line-strong transition peer-checked:bg-green peer-focus-visible:ring-2 peer-focus-visible:ring-aqua after:absolute after:left-1 after:top-1 after:size-5 after:rounded-full after:bg-bg after:transition peer-checked:after:translate-x-5"><span class="sr-only">Morning plan</span></label>
@@ -65,7 +65,6 @@
     <input id="p-evening" type="checkbox" name="evening" value="on" class="peer sr-only" {% if prefs.evening %}checked{% endif %}>
     <label for="p-evening" class="relative h-7 w-12 shrink-0 cursor-pointer rounded-full bg-line-strong transition peer-checked:bg-green peer-focus-visible:ring-2 peer-focus-visible:ring-aqua after:absolute after:left-1 after:top-1 after:size-5 after:rounded-full after:bg-bg after:transition peer-checked:after:translate-x-5"><span class="sr-only">Evening nudge</span></label>
   </div>
-  {{ ui.toggle("tasks_due", "Tasks due", "In the morning plan, and when one goes overdue.", prefs.tasks_due) }}
   <p class="bg-sunken px-4 py-2 text-xs font-bold uppercase tracking-wider text-muted">Household</p>
   {{ ui.toggle("list_activity", "Shared lists", "When someone adds to a list you share.", prefs.list_activity) }}
   {{ ui.toggle("team_activity", "Team activity", "When someone finishes a shared card.", prefs.team_activity) }}
@@ -83,6 +82,17 @@
   </ul>
 </details>
 {% endif %}
+
+{# ── Bottom bar (also: hold the second tab) ── #}
+<h2 class="mb-2 mt-8 flex items-center gap-2 px-1 text-sm font-bold uppercase tracking-wider text-muted">{{ ui.icon("sliders", class="size-4") }}Bottom bar</h2>
+<form method="post" action="/team/tab" class="rounded-card bg-surface p-3 shadow-card">
+  {{ ui.csrf(shell.csrf) }}
+  <p class="px-1 text-sm">The second spot shows <span class="font-bold">{{ shell.tab2 }}</span>. You can also hold it down to swap.</p>
+  <div class="mt-3 grid grid-cols-2 gap-1 rounded-2xl bg-sunken p-1 text-sm font-bold text-muted">
+    <button name="tab" value="week" class="flex items-center justify-center gap-2 rounded-xl py-2.5 {% if shell.tab2 == "Week" %}bg-surface text-fg shadow-card{% endif %}" aria-pressed="{% if shell.tab2 == "Week" %}true{% else %}false{% endif %}">{{ ui.icon("trophy", class="size-4") }}Week</button>
+    <button name="tab" value="lists" class="flex items-center justify-center gap-2 rounded-xl py-2.5 {% if shell.tab2 == "Lists" %}bg-surface text-fg shadow-card{% endif %}" aria-pressed="{% if shell.tab2 == "Lists" %}true{% else %}false{% endif %}">{{ ui.icon("list", class="size-4") }}Lists</button>
+  </div>
+</form>
 
 {# ── Time zone ── #}
 <h2 class="mb-2 mt-8 flex items-center gap-2 px-1 text-sm font-bold uppercase tracking-wider text-muted">{{ ui.icon("clock", class="size-4") }}Time zone</h2>
@@ -147,9 +157,5 @@
   </ul>
 </details>
 
-<form method="post" action="/logout" class="mt-8" hx-boost="false">
-  {{ ui.csrf(shell.csrf) }}
-  <button class="flex w-full items-center justify-center gap-2 rounded-2xl border border-line-strong py-3.5 text-sm font-bold text-muted active:bg-sunken">{{ ui.icon("log-out", class="size-4") }}Sign out</button>
-</form>
-<p class="mt-3 text-center text-xs text-muted">Hantera {{ shell.v }}</p>
+<p class="mt-8 text-center text-xs text-muted">Hantera {{ shell.v }}</p>
 {% endblock %}

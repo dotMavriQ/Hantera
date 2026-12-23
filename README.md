@@ -3,11 +3,13 @@
 A shared planner for the people you live with. See who's walked the dog, what needs doing this week and what's left to pick up at the market.
 
 <p>
-  <img src="docs/today.png" width="320" alt="Today with one of three routines complete and two habits to track">
+  <img src="docs/today.png" width="320" alt="Today in the order it happens: an overdue bill, water to drink, vitamins at 17:00 and things to count">
   <img src="docs/market.png" width="320" alt="Shared shopping list with five items to pick up">
 </p>
 
-Give a routine a schedule, count a habit several times a day or put a one-off task on the calendar. Share a shopping list and mark things you couldn't find. The history view keeps track of completed work and points. Each person has their own time zone. The day rolls over at 6 am by default.
+Add something and say how often: once, every day (twice for teeth, eight times for water), on certain days, every few days counted from the last time, or just count it when it happens. A line under the form says exactly what Hantera will do with it. Today then reads in the order of your day, and reminders arrive one at a time, spread over the day, about whatever matters most right now. Set a time and it's kept.
+
+Share a shopping list and mark things you couldn't find. The history view keeps track of completed work and points. Each person has their own time zone. The day rolls over at 6 am by default.
 
 Hantera is an invite-only web app for one household. It runs on [Laravel for Rust](https://crates.io/crates/laravel-rust), SQLite, MiniJinja and htmx. One process serves pages and another schedules reminders. Both use the same local database.
 

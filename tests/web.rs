@@ -270,7 +270,7 @@ async fn the_morning_plan_goes_out_exactly_once(app: Application) {
     }
     let sent = sent().await;
     assert_eq!(sent.len(), 1, "three ticks, one message");
-    assert_eq!(sent[0].1.title, "2 routines today");
+    assert_eq!(sent[0].1.title, "2 things today");
     assert_eq!(sent[0].1.body, "Walk, Stretch");
     app.assert_database_has("notifications", serde_json::json!({ "status": "sent" })).await;
 }

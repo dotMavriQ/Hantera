@@ -70,17 +70,12 @@ pub async fn tick(state: &Hantera) -> laravel::Result<()> {
         if prefs.morning && in_window(prefs.morning_hour) {
             let t = today::load(user, day, &clock.rollover_label(), None).await?;
             let routines: Vec<&str> = t.routines.due.iter().map(|c| c.title.as_str()).collect();
-            let tasks: Vec<&str> = if prefs.tasks_due {
-                t.tasks_due().map(|c| c.title.as_str()).collect()
-            } else {
-                vec![]
-            };
+            // Dated one-offs always belong in the plan; overdue ones are nagged about by the
+            // reminders until done.
+            let tasks: Vec<&str> = t.tasks_due().map(|c| c.title.as_str()).collect();
             if !routines.is_empty() || !tasks.is_empty() {
-                let title = match (routines.len(), tasks.len()) {
-                    (r, 0) => format!("{r} routine{} today", plural(r)),
-                    (0, k) => format!("{k} task{} due", plural(k)),
-                    (r, k) => format!("{r} routine{} and {k} task{} today", plural(r), plural(k)),
-                };
+                let n = routines.len() + tasks.len();
+                let title = format!("{n} thing{} today", plural(n));
                 let body = names(routines.iter().chain(&tasks).copied());
                 send(
                     &state,

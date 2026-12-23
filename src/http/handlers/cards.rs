@@ -395,13 +395,13 @@ pub async fn undo(
 async fn open_task(_state: &AppState, id: i64, me: i64) -> AppResult<Card> {
     let card = cards::find_visible(id, me).await?;
     if card.kind() != Kind::Task {
-        return Err(AppError::invalid("Only tasks have subtasks.").into());
+        return Err(AppError::invalid("Only one-offs have subtasks.").into());
     }
     let mut conn = laravel::db::begin().await?;
     let done = !cards::completions_ever(&mut conn, &[card.id]).await?.is_empty();
     conn.commit().await?;
     if done {
-        return Err(AppError::invalid("That task is already done.").into());
+        return Err(AppError::invalid("That one is already done.").into());
     }
     Ok(card)
 }

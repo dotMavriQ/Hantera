@@ -561,7 +561,7 @@ pub async fn append_subtask(
         db::query!(&mut tx, "SELECT COUNT(*), MAX(position) FROM subtasks WHERE card_id = {card_id}").select_one_as().await.and_then(|row| row.ok_or_else(|| crate::support::AppError::NotFound.into()))?;
     if usize::try_from(count).unwrap_or(0) >= MAX_SUBTASKS {
         return Err(AppError::invalid(
-            "That's as many subtasks as a task can hold.",
+            "That's as many subtasks as a card can hold.",
         ).into());
     }
     { let b2 = last.map_or(0, |p| p + 1); db::query!(&mut tx, "INSERT INTO subtasks (card_id, title, position, created_at, updated_at) VALUES ({card_id},{title},{b2},{now},{now})").insert().await }?;
@@ -681,7 +681,7 @@ pub async fn check(
         Kind::Routine => {
             // "Every few days, after the last time" can be done early: it just moves the next one.
             if !card.is_due_on(*day) && !card.rule().is_rolling() {
-                return Err(AppError::invalid("This routine isn't due today.").into());
+                return Err(AppError::invalid("That isn't due today.").into());
             }
             let done: i64 = completions_on(&mut tx, &[card.id], day)
                 .await?

@@ -16,7 +16,6 @@
   <nav class="mt-5 divide-y divide-line rounded-card bg-surface shadow-card" aria-label="You">
     <a href="/settings#reminders" class="flex items-center gap-3 px-4 py-3.5 font-semibold active:bg-sunken">{{ ui.icon("bell", class="size-5 text-muted") }}<span class="flex-1">Reminders</span><span class="text-sm text-muted">{{ reminders }}</span>{{ ui.icon("chevron-right", class="size-4 text-muted") }}</a>
     <a href="/settings" class="flex items-center gap-3 px-4 py-3.5 font-semibold active:bg-sunken">{{ ui.icon("settings", class="size-5 text-muted") }}<span class="flex-1">Settings</span>{{ ui.icon("chevron-right", class="size-4 text-muted") }}</a>
-    <a href="/team" class="flex items-center gap-3 px-4 py-3.5 font-semibold active:bg-sunken">{{ ui.icon("users", class="size-5 text-muted") }}<span class="flex-1">Team</span>{{ ui.icon("chevron-right", class="size-4 text-muted") }}</a>
   </nav>
   <form method="post" action="/logout" class="mb-2 mt-3" hx-boost="false">
     {{ ui.csrf(csrf) }}

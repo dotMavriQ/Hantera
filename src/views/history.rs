@@ -422,9 +422,9 @@ pub async fn load(me: &User, today: NaiveDate) -> AppResult<History> {
             KindShare {
                 kind: k.as_str(),
                 label: match k {
-                    Kind::Routine => "Routines",
-                    Kind::Habit => "Habits",
-                    Kind::Task => "Tasks",
+                    Kind::Routine => "Repeating",
+                    Kind::Habit => "Counted",
+                    Kind::Task => "One-offs",
                 },
                 points: p,
                 percent: stats::percent(p, kind_total),

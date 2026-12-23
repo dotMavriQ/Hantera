@@ -27,7 +27,7 @@
   <div class="rounded-card bg-surface p-3.5 shadow-card"><dt class="text-xs font-semibold text-muted">Best week</dt><dd class="mt-0.5 text-2xl font-extrabold tabular-nums">{{ hl.best_week }} <span class="text-sm font-semibold text-muted">pts</span></dd><dd class="truncate text-xs text-muted">{{ hl.best_week_label }}</dd></div>
   <div class="rounded-card bg-surface p-3.5 shadow-card"><dt class="text-xs font-semibold text-muted">Best day</dt><dd class="mt-0.5 text-2xl font-extrabold tabular-nums">{{ hl.best_day }} <span class="text-sm font-semibold text-muted">pts</span></dd><dd class="truncate text-xs text-muted">{{ hl.best_day_label }}</dd></div>
   <div class="rounded-card bg-surface p-3.5 shadow-card"><dt class="text-xs font-semibold text-muted">Active days</dt><dd class="mt-0.5 text-2xl font-extrabold tabular-nums">{{ hl.active_days }}</dd><dd class="truncate text-xs text-muted">Days with anything done</dd></div>
-  <div class="rounded-card bg-surface p-3.5 shadow-card"><dt class="text-xs font-semibold text-muted">Routines kept</dt><dd class="mt-0.5 text-2xl font-extrabold tabular-nums">{% if h.adherence is not none %}{% set a = h.adherence %}{{ a }}<span class="text-sm font-semibold text-muted">%</span>{% else %}—{% endif %}</dd><dd class="truncate text-xs text-muted">Due days done, last 30 days</dd></div>
+  <div class="rounded-card bg-surface p-3.5 shadow-card"><dt class="text-xs font-semibold text-muted">Kept on schedule</dt><dd class="mt-0.5 text-2xl font-extrabold tabular-nums">{% if h.adherence is not none %}{% set a = h.adherence %}{{ a }}<span class="text-sm font-semibold text-muted">%</span>{% else %}—{% endif %}</dd><dd class="truncate text-xs text-muted">Due days done, last 30 days</dd></div>
 </dl>
 
 {# ── Slipping: routines that were going well and aren't any more ── #}
@@ -151,7 +151,7 @@
 {# ── Tasks and shopping ── #}
 <div class="mt-8 grid grid-cols-2 gap-2">
   <section class="rounded-card bg-surface p-3.5 shadow-card">
-    <h2 class="text-xs font-bold uppercase tracking-wider text-muted">Tasks</h2>
+    <h2 class="text-xs font-bold uppercase tracking-wider text-muted">One-offs</h2>
     <p class="mt-1 text-2xl font-extrabold tabular-nums">{{ h.tasks.done }}</p>
     <p class="text-xs text-muted">done{% if h.tasks.median_days is not none %}{% set m = h.tasks.median_days %} · usually in {{ m }} {% if m == 1 %}day{% else %}days{% endif %}{% endif %}</p>
     {% if h.tasks.with_due > 0 %}<p class="mt-2 text-xs"><span class="font-bold">{{ h.tasks.on_time_percent }}%</span> <span class="text-muted">on time ({{ h.tasks.on_time }} of {{ h.tasks.with_due }})</span></p>{% endif %}
@@ -166,7 +166,7 @@
 </div>
 
 {# ── Each routine and habit ── #}
-<h2 class="mb-2 mt-8 px-1 text-sm font-bold uppercase tracking-wider text-muted">Routines & habits · 12 weeks</h2>
+<h2 class="mb-2 mt-8 px-1 text-sm font-bold uppercase tracking-wider text-muted">Each card · 12 weeks</h2>
 <ul class="space-y-2">
   {% for c in h.cards %}
   <li class="rounded-card bg-surface p-3 shadow-card {% if c.archived %}opacity-70{% endif %}">
@@ -188,11 +188,11 @@
   <span class="inline-flex items-center gap-1.5"><span class="cd cd-done heat-4"></span>Done</span>
   <span class="inline-flex items-center gap-1.5"><span class="cd cd-missed"></span>Missed</span>
   <span class="inline-flex items-center gap-1.5"><span class="cd cd-off"></span>Not due</span>
-  <span class="inline-flex items-center gap-1.5"><span class="cd cd-zero"></span>Habit, none that day</span>
+  <span class="inline-flex items-center gap-1.5"><span class="cd cd-zero"></span>Counted, none that day</span>
 </p>
 
 {% if not (h.done_tasks|length == 0) %}
-<h2 class="mb-2 mt-8 px-1 text-sm font-bold uppercase tracking-wider text-muted">Done tasks</h2>
+<h2 class="mb-2 mt-8 px-1 text-sm font-bold uppercase tracking-wider text-muted">Done one-offs</h2>
 <ul class="space-y-2">
   {% for t in h.done_tasks %}
   <li class="d-{{ t.difficulty }} rounded-card bg-surface shadow-card">
