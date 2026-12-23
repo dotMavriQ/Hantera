@@ -446,6 +446,8 @@ pub struct NotificationForm {
     weekly_recap: Option<String>,
     quiet_start: i64,
     quiet_end: i64,
+    #[serde(default)]
+    nudges: Option<String>,
 }
 
 pub async fn save_notifications(
@@ -464,6 +466,10 @@ pub async fn save_notifications(
         weekly_recap: f.weekly_recap.is_some(),
         quiet_start: f.quiet_start.clamp(0, 23),
         quiet_end: f.quiet_end.clamp(0, 23),
+        nudges: match f.nudges.as_deref() {
+            Some(n @ ("off" | "gentle" | "normal" | "firm")) => n.to_string(),
+            _ => "gentle".to_string(),
+        },
     };
     push::save_prefs(me.user.id, &p).await?;
     Ok(Redirect::to("/settings?done=notifications#notifications").into_response())

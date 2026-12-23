@@ -2,6 +2,7 @@
 
 pub mod day;
 pub mod recurrence;
+pub mod smart;
 pub mod stats;
 pub mod text;
 

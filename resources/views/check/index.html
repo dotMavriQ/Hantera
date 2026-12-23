@@ -1,0 +1,26 @@
+{% extends "base" %}
+{% import "macros.ui" as ui %}
+{% block content %}
+{% set oob = false %}
+<main id="today" data-day="{{ t.date }}">
+  <header class="pt-2">
+    <p class="text-sm font-semibold text-muted">{{ t.weekday }}, {{ t.date }}</p>
+    <h1 class="text-4xl font-extrabold tracking-tight">Quick check</h1>
+    <p class="mt-1 text-sm text-muted">Tick off what you did today. What's left can wait for tomorrow.</p>
+  </header>
+
+  {% include "today._summary" %}
+
+  {% if t.open_ids|length == 0 %}
+  <p class="mt-7 rounded-card bg-surface p-4 text-center font-semibold shadow-card">Nothing left. Good day. 🎉</p>
+  {% else %}
+  <p class="mb-2 mt-7 px-1 text-sm font-bold uppercase tracking-wider text-muted">Still open</p>
+  <ul class="space-y-2">
+    {% for c in t.routines.due %}{% if c.id in t.open_ids %}{{ ui.check_card(c, back="/check") }}{% endif %}{% endfor %}
+    {% for c in t.habits %}{% if c.id in t.open_ids %}{{ ui.habit_card(c, back="/check") }}{% endif %}{% endfor %}
+    {% for c in t.tasks.open %}{% if c.id in t.open_ids %}{{ ui.check_card(c, back="/check") }}{% endif %}{% endfor %}
+  </ul>
+  {% endif %}
+  <p class="mt-6 text-center"><a href="/" class="text-sm font-semibold text-muted underline">Back to Today</a></p>
+</main>
+{% endblock %}

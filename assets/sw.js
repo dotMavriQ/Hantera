@@ -76,6 +76,8 @@ self.addEventListener("push", (e) => {
       icon: "/static/icons/icon-192.png",
       badge: "/static/icons/favicon-64.png",
       data: { url: safePath(msg.url), id: msg.id ?? null },
+      // Done / Later / Skip today on smart reminders. Phones show the first two or three.
+      actions: Array.isArray(msg.actions) ? msg.actions.map((a) => ({ action: String(a.action), title: String(a.title) })) : [],
       timestamp: Date.now(),
     }),
   );
@@ -87,6 +89,12 @@ function safePath(p) {
 
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();
+  const id = e.notification.data?.id;
+  if (["done", "later", "skip"].includes(e.action) && Number.isInteger(id)) {
+    // Answered from the notification itself: no need to open Hantera.
+    e.waitUntil(fetch(`/nudges/${id}/${e.action}`, { method: "POST", credentials: "same-origin" }));
+    return;
+  }
   const target = new URL(safePath(e.notification.data?.url), location.origin).href;
   e.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(async (wins) => {

@@ -132,6 +132,8 @@ pub struct Prefs {
     pub weekly_recap: bool,
     pub quiet_start: i64,
     pub quiet_end: i64,
+    /// Smart reminders a day: "off", "gentle", "normal" or "firm".
+    pub nudges: String,
 }
 
 impl Default for Prefs {
@@ -147,6 +149,7 @@ impl Default for Prefs {
             weekly_recap: true,
             quiet_start: 22,
             quiet_end: 7,
+            nudges: "gentle".into(),
         }
     }
 }
@@ -168,14 +171,14 @@ impl Prefs {
 /// # Errors
 /// On a database error.
 pub async fn prefs(user_id: i64) -> AppResult<Prefs> {
-    Ok(db::query!("SELECT morning, morning_hour, evening, evening_hour, tasks_due, team_activity, list_activity, weekly_recap, quiet_start, quiet_end FROM notification_prefs WHERE user_id = {user_id}").select_one_as().await?
+    Ok(db::query!("SELECT morning, morning_hour, evening, evening_hour, tasks_due, team_activity, list_activity, weekly_recap, quiet_start, quiet_end, nudges FROM notification_prefs WHERE user_id = {user_id}").select_one_as().await?
     .unwrap_or_default())
 }
 
 /// # Errors
 /// On a database error.
 pub async fn save_prefs(user_id: i64, p: &Prefs) -> AppResult<()> {
-    { let b2 = p.morning_hour.clamp(0, 23); let b4 = p.evening_hour.clamp(0, 23); let b9 = p.quiet_start.clamp(0, 23); let b10 = p.quiet_end.clamp(0, 23); db::query!("INSERT INTO notification_prefs (user_id, morning, morning_hour, evening, evening_hour, tasks_due, team_activity, list_activity, weekly_recap, quiet_start, quiet_end) VALUES ({user_id},{p.morning},{b2},{p.evening},{b4},{p.tasks_due},{p.team_activity},{p.list_activity},{p.weekly_recap},{b9},{b10}) ON CONFLICT (user_id) DO UPDATE SET morning = excluded.morning, morning_hour = excluded.morning_hour, evening = excluded.evening, evening_hour = excluded.evening_hour, tasks_due = excluded.tasks_due, team_activity = excluded.team_activity, list_activity = excluded.list_activity, weekly_recap = excluded.weekly_recap, quiet_start = excluded.quiet_start, quiet_end = excluded.quiet_end").insert().await }?;
+    { let b2 = p.morning_hour.clamp(0, 23); let b4 = p.evening_hour.clamp(0, 23); let b9 = p.quiet_start.clamp(0, 23); let b10 = p.quiet_end.clamp(0, 23); let b11 = p.nudges.as_str(); db::query!("INSERT INTO notification_prefs (user_id, morning, morning_hour, evening, evening_hour, tasks_due, team_activity, list_activity, weekly_recap, quiet_start, quiet_end, nudges) VALUES ({user_id},{p.morning},{b2},{p.evening},{b4},{p.tasks_due},{p.team_activity},{p.list_activity},{p.weekly_recap},{b9},{b10},{b11}) ON CONFLICT (user_id) DO UPDATE SET morning = excluded.morning, morning_hour = excluded.morning_hour, evening = excluded.evening, evening_hour = excluded.evening_hour, tasks_due = excluded.tasks_due, team_activity = excluded.team_activity, list_activity = excluded.list_activity, weekly_recap = excluded.weekly_recap, quiet_start = excluded.quiet_start, quiet_end = excluded.quiet_end, nudges = excluded.nudges").insert().await }?;
     Ok(())
 }
 
@@ -248,6 +251,52 @@ pub async fn set_setting_tx(
 ) -> AppResult<()> {
     db::query!(tx, "INSERT INTO settings (key, value) VALUES ({key}, {value}) ON CONFLICT (key) DO UPDATE SET value = excluded.value").insert().await?;
     Ok(())
+}
+
+// ── Smart reminders ──────────────────────────────────────────────────────
+
+/// Notes which card a claimed reminder is about.
+///
+/// # Errors
+/// On a database error.
+pub async fn set_card(id: i64, card_id: i64) -> AppResult<()> {
+    db::query!("UPDATE notifications SET card_id = {card_id} WHERE id = {id}").update().await?;
+    Ok(())
+}
+
+/// Smart reminders sent to `user_id` since `since`: (card, when).
+///
+/// # Errors
+/// On a database error.
+pub async fn smart_since(user_id: i64, since: At) -> AppResult<Vec<(Option<i64>, At)>> {
+    Ok(db::query!("SELECT card_id, created_at FROM notifications WHERE user_id = {user_id} AND kind = 'smart' AND created_at >= {since} ORDER BY created_at").select_as().await?)
+}
+
+/// One reminder of `user_id`'s, with the card it was about.
+///
+/// # Errors
+/// On a database error.
+pub async fn smart_card(user_id: i64, id: i64) -> AppResult<Option<i64>> {
+    let row: Option<(Option<i64>,)> = db::query!("SELECT card_id FROM notifications WHERE id = {id} AND user_id = {user_id} AND kind = 'smart'").select_one_as().await?;
+    Ok(row.and_then(|r| r.0))
+}
+
+/// No reminders about `card_id` today until `until` (`None`: for the rest of the day).
+///
+/// # Errors
+/// On a database error.
+pub async fn hold(user_id: i64, card_id: i64, day: crate::support::Day, until: Option<At>) -> AppResult<()> {
+    db::query!("INSERT INTO nudge_holds (user_id, card_id, day, until) VALUES ({user_id},{card_id},{day},{until}) ON CONFLICT (user_id, card_id, day) DO UPDATE SET until = excluded.until").insert().await?;
+    Ok(())
+}
+
+/// Cards on hold for `user_id` right now.
+///
+/// # Errors
+/// On a database error.
+pub async fn held(user_id: i64, day: crate::support::Day, now: At) -> AppResult<Vec<i64>> {
+    let rows: Vec<(i64,)> = db::query!("SELECT card_id FROM nudge_holds WHERE user_id = {user_id} AND day = {day} AND (until IS NULL OR until > {now})").select_as().await?;
+    Ok(rows.into_iter().map(|r| r.0).collect())
 }
 
 #[cfg(test)]

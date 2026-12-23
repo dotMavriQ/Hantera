@@ -44,13 +44,17 @@
 <form method="post" action="/settings/notifications" class="mt-2 divide-y divide-line rounded-card bg-surface shadow-card" hx-boost="false">
   {{ ui.csrf(shell.csrf) }}
   <div class="flex items-center justify-between gap-4 px-4 py-3">
+    <label class="min-w-0 flex-1" for="p-nudges"><span class="block text-sm font-semibold">Reminders</span><span class="block text-xs text-muted">One at a time, about what matters most right now: routines, daily goals and tasks due.</span></label>
+    <select id="p-nudges" name="nudges" class="rounded-xl border border-line bg-bg px-2 py-1.5 text-sm">{% for n in [("off", "Off"), ("gentle", "Gentle · 2 a day"), ("normal", "Normal · 4 a day"), ("firm", "Firm · 6 a day")] %}<option value="{{ n[0] }}" {% if n[0] == prefs.nudges %}selected{% endif %}>{{ n[1] }}</option>{% endfor %}</select>
+  </div>
+  <div class="flex items-center justify-between gap-4 px-4 py-3">
     <label class="min-w-0 flex-1" for="p-morning"><span class="block text-sm font-semibold">Morning plan</span><span class="block text-xs text-muted">What's due today, once.</span></label>
     <select name="morning_hour" aria-label="Morning plan time" class="rounded-xl border border-line bg-bg px-2 py-1.5 text-sm">{% for hr in range(5, 13) %}<option value="{{ hr }}" {% if hr == prefs.morning_hour %}selected{% endif %}>{{ "%02d"|format(hr) }}:00</option>{% endfor %}</select>
     <input id="p-morning" type="checkbox" name="morning" value="on" class="peer sr-only" {% if prefs.morning %}checked{% endif %}>
     <label for="p-morning" class="relative h-7 w-12 shrink-0 cursor-pointer rounded-full bg-line-strong transition peer-checked:bg-green peer-focus-visible:ring-2 peer-focus-visible:ring-aqua after:absolute after:left-1 after:top-1 after:size-5 after:rounded-full after:bg-bg after:transition peer-checked:after:translate-x-5"><span class="sr-only">Morning plan</span></label>
   </div>
   <div class="flex items-center justify-between gap-4 px-4 py-3">
-    <label class="min-w-0 flex-1" for="p-evening"><span class="block text-sm font-semibold">Evening nudge</span><span class="block text-xs text-muted">Only if routines are still open.</span></label>
+    <label class="min-w-0 flex-1" for="p-evening"><span class="block text-sm font-semibold">Evening quick check</span><span class="block text-xs text-muted">Only if something's still open: tick it all off on one page.</span></label>
     <select name="evening_hour" aria-label="Evening nudge time" class="rounded-xl border border-line bg-bg px-2 py-1.5 text-sm">{% for hr in range(16, 24) %}<option value="{{ hr }}" {% if hr == prefs.evening_hour %}selected{% endif %}>{{ hr }}:00</option>{% endfor %}</select>
     <input id="p-evening" type="checkbox" name="evening" value="on" class="peer sr-only" {% if prefs.evening %}checked{% endif %}>
     <label for="p-evening" class="relative h-7 w-12 shrink-0 cursor-pointer rounded-full bg-line-strong transition peer-checked:bg-green peer-focus-visible:ring-2 peer-focus-visible:ring-aqua after:absolute after:left-1 after:top-1 after:size-5 after:rounded-full after:bg-bg after:transition peer-checked:after:translate-x-5"><span class="sr-only">Evening nudge</span></label>

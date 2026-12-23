@@ -6,6 +6,7 @@ pub mod cards;
 pub mod lists;
 pub mod pages;
 pub mod pwa;
+pub mod smart;
 
 use std::ops::Deref;
 

@@ -86,11 +86,21 @@ pub struct Message {
     pub tag: String,
     /// The notification log row, so a tap can be counted.
     pub id: Option<i64>,
+    /// Buttons on the notification (`done`, `later`, `skip`), answered at `/nudges/{id}/…`.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub actions: Vec<Action>,
     #[serde(skip)]
     pub urgency: Urgency,
     /// How long the push service should keep trying (seconds).
     #[serde(skip)]
     pub ttl: u64,
+}
+
+/// One button on a notification.
+#[derive(Debug, Clone, Serialize)]
+pub struct Action {
+    pub action: &'static str,
+    pub title: &'static str,
 }
 
 #[derive(Debug, Clone, Copy, Default)]

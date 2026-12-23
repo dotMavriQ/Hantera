@@ -93,9 +93,15 @@ pub async fn tick(state: &Hantera) -> laravel::Result<()> {
 
         if prefs.evening && in_window(prefs.evening_hour) {
             let t = today::load(user, day, &clock.rollover_label(), None).await?;
-            let open: Vec<&str> = t.routines.due.iter().map(|c| c.title.as_str()).collect();
+            // Every essential still open, not just routines: the quick check lists them all.
+            let open: Vec<&str> = t
+                .open_ids
+                .iter()
+                .filter_map(|id| t.card(*id))
+                .map(|c| c.title.as_str())
+                .collect();
             if !open.is_empty() {
-                let title = format!("{} routine{} still open", open.len(), plural(open.len()));
+                let title = format!("Quick check: {} still open", open.len());
                 send(
                     &state,
                     user,
@@ -103,12 +109,16 @@ pub async fn tick(state: &Hantera) -> laravel::Result<()> {
                     &format!("{day}"),
                     title,
                     names(open.into_iter()),
-                    "/",
+                    "/check",
                     Urgency::Normal,
                     2 * 3600,
                 )
                 .await?;
             }
+        }
+
+        if prefs.nudges != "off" {
+            nudge(state, user).await?;
         }
 
         if prefs.weekly_recap && day.weekday() == Weekday::Sun && in_window(19) {
@@ -151,6 +161,49 @@ pub async fn tick(state: &Hantera) -> laravel::Result<()> {
             }
         }
     }
+    Ok(())
+}
+
+/// The smart reminder, if one is due: the single most pressing essential, within the day's
+/// budget and never too soon after the last one. See [`crate::domain::smart`].
+async fn nudge(state: &Hantera, user: &User) -> laravel::Result<()> {
+    let (ctx, all, items) = crate::views::smart::load(user, &state.clock).await?;
+    // Someone who's using Hantera right now doesn't need their phone to buzz.
+    if ctx.last_tap.is_some_and(|m| m < 15) {
+        return Ok(());
+    }
+    let candidates = crate::views::smart::candidates(&ctx, &items, true);
+    let Some((top, more)) = crate::domain::smart::pick(candidates, ctx.sent_today, &ctx.level, ctx.since_last) else {
+        return Ok(());
+    };
+    let Some(card) = all.iter().find(|c| c.id == top.card_id) else {
+        return Ok(());
+    };
+    let title = format!("{} {}", card.emoji(), card.title);
+    let body = if more > 0 { format!("{} · {more} more waiting", top.reason) } else { top.reason };
+    // The nth reminder of the day: two runs at once can't both send the same one.
+    let key = format!("{}#{}", ctx.day, ctx.sent_today + 1);
+    let Some(id) = store::claim(user.id, "smart", &key, &title, &body, "/", state.now()).await? else {
+        return Ok(());
+    };
+    store::set_card(id, card.id).await?;
+    let msg = Message {
+        title,
+        body,
+        url: format!("/#card-{}", card.id),
+        tag: "smart".into(),
+        id: Some(id),
+        actions: vec![
+            super::Action { action: "done", title: "Done" },
+            super::Action { action: "later", title: "Later" },
+            super::Action { action: "skip", title: "Skip today" },
+        ],
+        urgency: Urgency::Normal,
+        ttl: 3600,
+    };
+    let out = state.pusher.send_to_user(user.id, &msg).await?;
+    store::finish(id, out.status(), i64::try_from(out.delivered).unwrap_or(0)).await?;
+    tracing::info!(user = user.id, card = card.id, key, status = out.status(), "smart reminder");
     Ok(())
 }
 
@@ -203,6 +256,7 @@ async fn send(
         url: url.into(),
         tag: kind.into(),
         id: Some(id),
+        actions: vec![],
         urgency,
         ttl,
     };

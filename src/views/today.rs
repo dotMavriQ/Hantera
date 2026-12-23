@@ -43,6 +43,12 @@ pub struct CardView {
     pub can_undo: bool,
     pub count: i64,
     pub cap: Option<i64>,
+    /// A routine's times a day (1 for most).
+    pub times: i64,
+    /// A habit's daily goal.
+    pub goal: Option<i64>,
+    /// When it usually happens, once that's been learned: "~10:30".
+    pub usual: Option<String>,
     pub due_label: Option<String>,
     pub due_tone: &'static str,
     /// Set on the card that was just checked, so it can pop and show the points it earned.
@@ -78,6 +84,13 @@ impl CardView {
         (0..self.cap.unwrap_or(0)).map(|i| i < self.count).collect()
     }
 
+    /// For a daily goal or a routine done several times a day: which steps are done.
+    #[must_use]
+    pub fn goal_pips(&self) -> Vec<bool> {
+        let n = self.goal.unwrap_or(if self.times > 1 { self.times } else { 0 });
+        (0..n).map(|i| i < self.count).collect()
+    }
+
     fn base(card: &Card) -> Self {
         Self {
             id: card.id,
@@ -96,6 +109,9 @@ impl CardView {
             can_undo: false,
             count: 0,
             cap: None,
+            times: 1,
+            goal: None,
+            usual: None,
             due_label: None,
             due_tone: "none",
             just: false,
@@ -210,8 +226,22 @@ pub struct Summary {
     pub rollover: String,
 }
 
+/// One of the few things worth doing now, and why. See [`super::smart`].
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct NextUp {
+    pub card_id: i64,
+    pub title: String,
+    pub emoji: String,
+    pub hue: i64,
+    pub reason: String,
+}
+
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct Today {
+    /// The most pressing essentials right now (at most three; often none).
+    pub next: Vec<NextUp>,
+    /// Essentials not finished yet today, for the quick check.
+    pub open_ids: Vec<i64>,
     pub weekday: String,
     pub date: String,
     pub routines: Routines,
@@ -288,6 +318,9 @@ pub async fn load(
     let all_subtasks = cards::subtasks_of(&mut conn, &task_ids).await?;
     // Commit, not drop: Laravel discards a connection whose transaction is dropped open.
     conn.commit().await?;
+    let state = crate::http::handlers::state().await?;
+    let ctx = super::smart::context(me, &state.clock).await?;
+    let items = super::smart::items(&all, &on_today, &tasks_ever, me.id, today);
 
     let mut routines = Routines::default();
     let mut habits = Vec::new();
@@ -296,6 +329,7 @@ pub async fn load(
     for card in &all {
         let counts = |c: &&Completion| c.card_id == Some(card.id) && card.counts(c.user_id, me.id);
         let mut view = CardView::base(card);
+        view.usual = ctx.profiles.get(&card.id).and_then(crate::domain::smart::Profile::usual_label);
         if let Some(j) = just.filter(|j| j.card_id == card.id) {
             view.just = true;
             view.gained = j.gained;
@@ -303,11 +337,18 @@ pub async fn load(
         match card.kind() {
             Kind::Routine => {
                 view.schedule = card.schedule_label();
-                if let Some(c) = on_today.iter().find(counts) {
-                    view.mark_done(c, &members, me.id, tz);
+                view.times = card.times_a_day();
+                view.count = on_today.iter().filter(counts).map(|c| c.count).sum();
+                if view.count >= view.times {
+                    if let Some(c) = on_today.iter().filter(counts).max_by_key(|c| c.created_at.0) {
+                        view.mark_done(c, &members, me.id, tz);
+                    }
                     routines.done.push(view);
                 } else if card.is_due_on(today) {
                     view.state = "due";
+                    view.can_undo = on_today
+                        .iter()
+                        .any(|c| c.card_id == Some(card.id) && c.user_id == me.id);
                     routines.due.push(view);
                 } else {
                     view.state = "later";
@@ -322,11 +363,14 @@ pub async fn load(
             Kind::Habit => {
                 view.count = on_today.iter().filter(counts).map(|c| c.count).sum();
                 view.cap = card.daily_cap;
+                view.goal = card.goal();
                 view.can_undo = on_today
                     .iter()
                     .any(|c| c.card_id == Some(card.id) && c.user_id == me.id);
                 view.state = if card.daily_cap.is_some_and(|cap| view.count >= cap) {
                     "capped"
+                } else if view.goal.is_some_and(|g| view.count >= g) {
+                    "met"
                 } else {
                     "open"
                 };
@@ -394,19 +438,39 @@ pub async fn load(
         prefs.order_for("habit"),
         &done,
     );
-    habits.sort_by_key(|c| c.state == "capped");
+    habits.sort_by_key(|c| c.state != "open");
     for list in [&mut tasks.open, &mut tasks.done] {
         arrange(list, prefs.sort_for("task"), prefs.order_for("task"), &done);
     }
     routines.later.sort_by_key(|c| c.sort);
 
-    let due_tasks = tasks
-        .open
-        .iter()
-        .filter(|t| matches!(t.due_tone, "overdue" | "today"))
-        .count();
-    let done_n = routines.done.len() + tasks.done.len();
-    let total = done_n + routines.due.len() + due_tasks;
+    // Today's essentials: every step of what's due today (a routine's times a day, a habit's
+    // daily goal, a task due today or late), plus tasks finished today.
+    let need = |i: &crate::domain::smart::Item| match i.need {
+        crate::domain::smart::Need::Times(n) => n,
+        _ => 1,
+    };
+    let done_n = usize::try_from(
+        items.iter().map(|i| i.done.min(need(i))).sum::<i64>(),
+    )
+    .unwrap_or(0)
+        + tasks.done.len();
+    let total = usize::try_from(items.iter().map(need).sum::<i64>()).unwrap_or(0) + tasks.done.len();
+    let next = super::smart::candidates(&ctx, &items, false)
+        .into_iter()
+        .filter(|c| c.score >= crate::domain::smart::THRESHOLD)
+        .take(3)
+        .filter_map(|c| {
+            let card = all.iter().find(|x| x.id == c.card_id)?;
+            Some(NextUp {
+                card_id: card.id,
+                title: card.title.clone(),
+                emoji: card.emoji().to_string(),
+                hue: card.hue(),
+                reason: c.reason,
+            })
+        })
+        .collect();
 
     let week = super::week::load(me, today, 0).await?;
     let points_today = week
@@ -415,7 +479,10 @@ pub async fn load(
         .find(|d| d.is_today)
         .map_or(0, |d| d.points);
 
+    let open_ids = items.iter().filter(|i| i.done < need(i)).map(|i| i.card_id).collect();
     Ok(Today {
+        next,
+        open_ids,
         weekday: today.format("%A").to_string(),
         date: today.format("%-d %B").to_string(),
         sort_routine: SortView::new("routine", "Routines", prefs.sort_for("routine")),
@@ -515,6 +582,9 @@ pub struct CardFormView {
     pub start_on: String,
     pub due_on: String,
     pub daily_cap: String,
+    /// Routines: times a day. Habits: the daily goal.
+    pub per_day: String,
+    pub parts: Vec<&'static str>,
     pub steps: Vec<StepRow>,
 }
 
@@ -540,6 +610,8 @@ impl CardFormView {
             start_on: today.format("%Y-%m-%d").to_string(),
             due_on: String::new(),
             daily_cap: String::new(),
+            per_day: String::new(),
+            parts: Vec::new(),
             steps: Vec::new(),
         }
     }
@@ -578,6 +650,11 @@ impl CardFormView {
                 .map(|d| d.format("%Y-%m-%d").to_string())
                 .unwrap_or_default(),
             daily_cap: card.daily_cap.map(|c| c.to_string()).unwrap_or_default(),
+            per_day: card.per_day.map(|c| c.to_string()).unwrap_or_default(),
+            parts: crate::domain::smart::parse_parts(card.parts.as_deref())
+                .iter()
+                .map(|p| p.key())
+                .collect(),
             steps: steps
                 .iter()
                 .map(|s| StepRow {
@@ -607,6 +684,6 @@ impl CardFormView {
     }
 }
 
-crate::computed!(CardView { sub_left, blocked, muted, cap_pips });
+crate::computed!(CardView { sub_left, blocked, muted, cap_pips, goal_pips });
 
 crate::computed!(CardFormView { share_note, emoji_defaults });

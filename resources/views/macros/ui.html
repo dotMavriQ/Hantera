@@ -145,7 +145,8 @@
         {% if c.kind == "task" %}
           {% if c.due_label is not none %}{% set label = c.due_label %}<span class="inline-flex items-center gap-1 truncate {% if c.due_tone == "overdue" %}font-semibold text-red{% elif c.due_tone == "today" %}font-semibold text-orange{% endif %}">{{ label }}</span>{% else %}<span>No date</span>{% endif %}
         {% else %}
-          <span class="truncate">{{ c.schedule }}{% if c.state == "later" %} · next {{ c.next }}{% endif %}</span>
+          {% if c.times > 1 %}<span class="flex shrink-0 gap-0.5" aria-hidden="true">{% for on in c.goal_pips %}<span class="h-1.5 w-2.5 rounded-full {% if on %}pip-on{% else %}pip{% endif %}"></span>{% endfor %}</span>{% endif %}
+          <span class="truncate">{% if c.times > 1 and c.state == "due" %}{{ c.count }} of {{ c.times }} today{% else %}{{ c.schedule }}{% endif %}{% if c.state == "later" %} · next {{ c.next }}{% endif %}{% if c.usual is not none and c.state == "due" %}{% set u = c.usual %} · {{ u }}{% endif %}</span>
         {% endif %}
       {% endif %}
       {% if not (c.subtasks|length == 0) %}<span class="inline-flex shrink-0 items-center gap-1 font-semibold {% if c.sub_done == (c.subtasks|length) %}text-green{% endif %}">{{ icon("list", class="size-3.5") }}{{ c.sub_done }}/{{ (c.subtasks|length) }}</span>{% endif %}
@@ -202,13 +203,16 @@
 {# A habit: tap as often as it happens; the count resets at rollover. Taps are counted on the
    device straight away and sent in one go (js/app.js), so fast tapping never loses one. #}
 {% macro habit_card(c, back="/") %}
-<li id="card-{{ c.id }}" data-id="{{ c.id }}" class="d-{{ c.difficulty }} relative flex items-center gap-3 rounded-card p-3 transition-colors {% if c.state == "capped" %}bg-done{% else %}bg-surface shadow-card{% endif %}">
+<li id="card-{{ c.id }}" data-id="{{ c.id }}" class="d-{{ c.difficulty }} relative flex items-center gap-3 rounded-card p-3 transition-colors {% if c.state == "capped" or c.state == "met" %}bg-done{% else %}bg-surface shadow-card{% endif %}">
   {{ emoji_tile(c.emoji, c.hue) }}
   <button type="button" class="min-w-0 flex-1 text-left" hx-get="/cards/{{ c.id }}/edit?back={{ back }}" hx-target="#card-sheet" hx-swap="innerHTML">
     <span class="sr-only">Edit: </span>
     <span class="block font-semibold leading-snug break-words" data-card-title>{{ c.title }}</span>
     <span class="mt-1 flex items-center gap-1.5 text-xs text-muted">
-      {% if c.cap is not none %}{% set cap = c.cap %}
+      {% if c.goal is not none %}{% set goal = c.goal %}
+        <span class="flex gap-0.5" aria-hidden="true">{% for on in c.goal_pips %}<span class="h-1.5 w-2.5 rounded-full {% if on %}pip-on{% else %}pip{% endif %}"></span>{% endfor %}</span>
+        <span>{% if c.state == "capped" %}<span class="font-semibold text-green">All {{ c.count }} done</span>{% elif c.state == "met" %}<span class="font-semibold text-green">Goal met</span>{% if c.count > goal %} · {{ c.count }}{% endif %}{% else %}{{ c.count }} of {{ goal }}{% endif %}{% if c.usual is not none %}{% set u = c.usual %} · {{ u }}{% endif %}</span>
+      {% elif c.cap is not none %}{% set cap = c.cap %}
         <span class="flex gap-0.5" aria-hidden="true">{% for on in c.cap_pips %}<span class="h-1.5 w-2.5 rounded-full {% if on %}pip-on{% else %}pip{% endif %}"></span>{% endfor %}</span>
         <span>{% if c.state == "capped" %}<span class="font-semibold text-green">All {{ cap }} done</span>{% else %}{{ c.count }} of {{ cap }}{% endif %}</span>
       {% else %}
@@ -347,7 +351,21 @@
 
     <details class="group mt-3" {% if f.mode == "edit" %}open{% endif %}>
       <summary class="flex cursor-pointer list-none items-center gap-2 px-1 py-2 text-sm font-semibold text-muted">{{ icon("sliders", class="size-4") }}Advanced{{ icon("chevron-down", class="size-4 transition-transform group-open:rotate-180") }}</summary>
-      <label class="for-habit mt-1 flex items-center justify-between gap-4 rounded-2xl border border-line bg-surface px-4 py-2.5">
+      <label class="for-daily mt-1 flex items-center justify-between gap-4 rounded-2xl border border-line bg-surface px-4 py-2.5">
+        <span><span class="block text-sm font-semibold"><span class="for-routine">Times a day</span><span class="for-habit">Daily goal</span></span><span class="block text-xs text-muted"><span class="for-routine">Teeth twice a day? Make it 2. Blank = once.</span><span class="for-habit">What makes a good day, e.g. 8 glasses. Blank = no goal.</span></span></span>
+        <input type="number" name="per_day" value="{{ f.per_day }}" min="1" max="50" inputmode="numeric" placeholder="—" aria-label="Times a day, or daily goal" class="w-16 rounded-xl border border-line bg-bg px-3 py-2 text-center">
+      </label>
+      <fieldset class="for-daily mt-2 rounded-2xl border border-line bg-surface px-4 py-2.5">
+        <legend class="sr-only">When in the day</legend>
+        <span class="block text-sm font-semibold">When</span>
+        <div class="mt-2 grid grid-cols-3 gap-2 text-sm font-semibold">
+          {% for p in [("morning", "Morning"), ("day", "Daytime"), ("evening", "Evening")] %}
+          <label class="chip"><input type="checkbox" name="parts" value="{{ p[0] }}" class="sr-only" {% if p[0] in f.parts %}checked{% endif %}><span class="block rounded-full border border-line bg-bg px-2 py-2 text-center transition">{{ p[1] }}</span></label>
+          {% endfor %}
+        </div>
+        <span class="mt-1.5 block text-xs text-muted">None = any time. Only used to remind you at the right moment, a few times a day at most.</span>
+      </fieldset>
+      <label class="for-habit mt-2 flex items-center justify-between gap-4 rounded-2xl border border-line bg-surface px-4 py-2.5">
         <span><span class="block text-sm font-semibold">Daily cap</span><span class="block text-xs text-muted">Stop counting after this many. Blank = no cap.</span></span>
         <input type="number" name="daily_cap" value="{{ f.daily_cap }}" min="1" max="50" inputmode="numeric" placeholder="—" aria-label="Daily cap" class="w-16 rounded-xl border border-line bg-bg px-3 py-2 text-center">
       </label>

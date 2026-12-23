@@ -310,8 +310,106 @@ async fn the_evening_nudge_only_mentions_what_is_still_open(app: Application) {
     scheduler::tick(&*hantera().await).await.expect("tick");
     let sent = sent().await;
     assert_eq!(sent.len(), 1);
-    assert_eq!(sent[0].1.title, "1 routine still open");
+    assert_eq!(sent[0].1.title, "Quick check: 1 still open");
     assert_eq!(sent[0].1.body, "Stretch");
+    assert_eq!(sent[0].1.url, "/check");
+}
+
+// ── Smart reminders ──────────────────────────────────────────────────────
+
+/// A once-a-day routine that's still open at 19:30 is worth one reminder (Gentle: two a day).
+async fn open_at_half_past_seven(app: &Application) -> (app::models::User, cards::Card) {
+    app.travel_to(at("2026-12-11T19:30:00Z"));
+    let ann = person("ann@example.test", "Ann").await;
+    let stretch = daily_routine(ann.id, "Stretch", today(&ann).await).await;
+    with_device(ann.id).await;
+    (ann, stretch)
+}
+
+fn smart(sent: &[(String, Message)]) -> Vec<Message> {
+    sent.iter().map(|s| s.1.clone()).filter(|m| m.tag == "smart").collect()
+}
+
+#[laravel::test]
+async fn one_reminder_about_the_most_pressing_thing_with_buttons(app: Application) {
+    let (_, stretch) = open_at_half_past_seven(&app).await;
+    scheduler::tick(&*hantera().await).await.expect("tick");
+    let first = smart(&sent().await);
+    assert_eq!(first.len(), 1);
+    assert!(first[0].title.ends_with("Stretch"));
+    assert_eq!(first[0].body, "Still open today");
+    assert_eq!(first[0].url, format!("/#card-{}", stretch.id));
+    let buttons: Vec<&str> = first[0].actions.iter().map(|a| a.action).collect();
+    assert_eq!(buttons, ["done", "later", "skip"]);
+    // The next minute, and the next: nothing more (90 minutes apart at least).
+    app.travel_to(at("2026-12-11T19:31:00Z"));
+    scheduler::tick(&*hantera().await).await.expect("tick");
+    assert_eq!(smart(&sent().await).len(), 1);
+}
+
+#[laravel::test]
+async fn done_on_a_reminder_checks_the_card(app: Application) {
+    let (ann, stretch) = open_at_half_past_seven(&app).await;
+    scheduler::tick(&*hantera().await).await.expect("tick");
+    let id = smart(&sent().await)[0].id.expect("logged");
+    let session = sign_in(&app, "ann@example.test").await;
+    app.post(&format!("/nudges/{id}/done"))
+        .with_cookies_from(&session)
+        .header("sec-fetch-site", "same-origin")
+        .await
+        .assert_status(204);
+    let day = today(&ann).await;
+    let mut conn = db::begin().await.expect("db");
+    let done = cards::completions_on(&mut conn, &[stretch.id], day).await.expect("completions");
+    conn.commit().await.expect("commit");
+    assert_eq!(done.len(), 1);
+    // Someone else's reminder can't be answered.
+    person("bo@example.test", "Bo").await;
+    let bo = sign_in(&app, "bo@example.test").await;
+    app.post(&format!("/nudges/{id}/done")).with_cookies_from(&bo).header("sec-fetch-site", "same-origin").await.assert_status(404);
+}
+
+#[laravel::test]
+async fn skip_today_means_no_more_reminders_about_it(app: Application) {
+    let (_, _) = open_at_half_past_seven(&app).await;
+    scheduler::tick(&*hantera().await).await.expect("tick");
+    let id = smart(&sent().await)[0].id.expect("logged");
+    let session = sign_in(&app, "ann@example.test").await;
+    app.post(&format!("/nudges/{id}/skip")).with_cookies_from(&session).header("sec-fetch-site", "same-origin").await.assert_status(204);
+    // Two hours later the budget would allow another, but the card is on hold.
+    app.travel_to(at("2026-12-11T21:30:00Z"));
+    scheduler::tick(&*hantera().await).await.expect("tick");
+    assert_eq!(smart(&sent().await).len(), 1);
+}
+
+#[laravel::test]
+async fn reminders_can_be_turned_off(app: Application) {
+    let (ann, _) = open_at_half_past_seven(&app).await;
+    store::save_prefs(ann.id, &store::Prefs { nudges: "off".into(), ..Default::default() }).await.expect("prefs");
+    scheduler::tick(&*hantera().await).await.expect("tick");
+    assert!(smart(&sent().await).is_empty());
+}
+
+#[laravel::test]
+async fn a_routine_can_be_due_twice_a_day(app: Application) {
+    app.travel_to(at("2026-12-11T10:00:00Z"));
+    let ann = person("ann@example.test", "Ann").await;
+    let day = today(&ann).await;
+    let f = cards::CardForm {
+        kind: "routine".into(),
+        title: "Brush teeth".into(),
+        repeat: Some("daily".into()),
+        per_day: Some("2".into()),
+        parts: vec!["evening".into(), "morning".into()],
+        ..Default::default()
+    };
+    let fields = f.fields(Kind::Routine, day).expect("fields");
+    assert_eq!(fields.parts.as_deref(), Some("morning,evening"));
+    let teeth = cards::create(ann.id, Kind::Routine, false, &fields, None, hantera().await.now()).await.expect("card");
+    let now = hantera().await.now();
+    assert!(matches!(cards::check(teeth.id, ann.id, day, 1, now).await.expect("1st"), cards::Checked::Earned(_)));
+    assert!(matches!(cards::check(teeth.id, ann.id, day, 1, now).await.expect("2nd"), cards::Checked::Earned(_)));
+    assert!(matches!(cards::check(teeth.id, ann.id, day, 1, now).await.expect("3rd"), cards::Checked::AlreadyDone));
 }
 
 #[laravel::test]

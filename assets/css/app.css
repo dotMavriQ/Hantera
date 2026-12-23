@@ -400,3 +400,6 @@ svg .line-avg { stroke: var(--yellow); stroke-width: 1.5; stroke-dasharray: 4 3;
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 1ms !important; transition-duration: 1ms !important; }
 }
+
+/* Times a day and time of day: routines and habits, not tasks. */
+.card-form:has([name="kind"][value="task"]:checked) .for-daily { display: none; }

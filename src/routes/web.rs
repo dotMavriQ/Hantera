@@ -1,6 +1,6 @@
 use laravel::prelude::*;
 
-use crate::http::handlers::{account, auth, cards, lists, pages, pwa};
+use crate::http::handlers::{account, auth, cards, lists, pages, pwa, smart};
 
 pub fn routes(route: &mut Router) {
     route.get("/", pages::today);
@@ -59,6 +59,11 @@ pub fn routes(route: &mut Router) {
     route.post("/push/renew", pwa::renew);
     route.post("/push/test", pwa::test_push);
     route.post("/push/devices/{id}/remove", pwa::remove_device);
+
+    // Smart days
+    route.get("/check", smart::check);
+    route.get("/smart", smart::preview);
+    route.post("/nudges/{id}/{action}", smart::nudge_action);
 
     // Signing in
     route.get("/login", auth::login_form);

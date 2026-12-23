@@ -18,4 +18,8 @@ pub struct Hantera {
     /// Push notifications go nowhere and are kept for inspection (end-to-end suite).
     #[env("HANTERA_PUSH_CAPTURE", default = false)]
     pub push_capture: bool,
+    /// Shows `/smart`, a page that explains what the reminders would do and why. For
+    /// trying settings out locally; leave off in production.
+    #[env("HANTERA_SMART_PREVIEW", default = false)]
+    pub smart_preview: bool,
 }

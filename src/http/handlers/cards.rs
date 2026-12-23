@@ -74,11 +74,21 @@ struct CardsPage {
 }
 
 fn row(c: &Card, team: &[crate::models::User], me: i64) -> CardRow {
+    let when: Vec<&str> = crate::domain::smart::parse_parts(c.parts.as_deref())
+        .iter()
+        .map(|p| p.label())
+        .collect();
+    let when = if when.is_empty() { String::new() } else { format!(" · {}", when.join(", ")) };
     let detail = match c.kind() {
-        Kind::Routine => c.schedule_label(),
-        Kind::Habit => c
-            .daily_cap
-            .map_or_else(|| "Habit".to_string(), |n| format!("Up to {n} a day")),
+        Kind::Routine if c.times_a_day() > 1 => {
+            format!("{} · {}× a day{when}", c.schedule_label(), c.times_a_day())
+        }
+        Kind::Routine => format!("{}{when}", c.schedule_label()),
+        Kind::Habit => match (c.goal(), c.daily_cap) {
+            (Some(g), _) => format!("Goal: {g} a day{when}"),
+            (None, Some(n)) => format!("Up to {n} a day{when}"),
+            (None, None) => format!("Habit{when}"),
+        },
         Kind::Task => c.due_on.map_or_else(
             || "No date".to_string(),
             |d| format!("Due {}", d.format("%-d %b")),

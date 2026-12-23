@@ -2,6 +2,7 @@
 
 pub mod history;
 pub mod lists;
+pub mod smart;
 pub mod today;
 pub mod week;
 

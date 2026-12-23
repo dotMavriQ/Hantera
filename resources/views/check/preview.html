@@ -1,0 +1,36 @@
+{% extends "base" %}
+{% block content %}
+<main class="pb-8">
+  <header class="pt-2">
+    <p class="text-sm font-semibold text-muted">Only shown with HANTERA_SMART_PREVIEW</p>
+    <h1 class="text-3xl font-extrabold tracking-tight">Reminders preview</h1>
+  </header>
+  <form method="get" class="mt-4 flex items-center gap-2 text-sm font-semibold">
+    <label for="at">Pretend it's</label>
+    <input id="at" type="time" name="at" value="{{ at }}" class="rounded-xl border border-line bg-surface px-3 py-2">
+    <button class="rounded-xl border border-line bg-surface px-3 py-2">Show</button>
+    <a href="/smart" class="text-muted underline">now</a>
+  </form>
+  <p class="mt-4 rounded-card bg-surface p-4 font-semibold shadow-card">{{ verdict }}</p>
+  <p class="mt-2 px-1 text-xs text-muted">At {{ at }} · waking day {{ waking }} (from quiet hours) · reminders: {{ level }} ({{ budget }} a day), {{ sent_today }} sent today{% if since_last is not none %}, last {{ since_last }} min ago{% endif %}</p>
+
+  <p class="mb-2 mt-6 px-1 text-sm font-bold uppercase tracking-wider text-muted">Today's essentials</p>
+  <ul class="space-y-2">
+    {% for r in rows %}
+    <li class="rounded-card p-3 {% if r.pressing %}bg-surface shadow-card{% else %}bg-sunken{% endif %}">
+      <div class="flex items-center justify-between gap-3">
+        <span class="font-semibold">{{ r.emoji }} {{ r.title }}</span>
+        <span class="text-xs font-bold tabular-nums {% if r.pressing %}text-orange{% else %}text-muted{% endif %}">{% if r.score is not none %}{{ r.score }}{% else %}–{% endif %}</span>
+      </div>
+      <p class="mt-1 text-xs text-muted">{{ r.need }} · {{ r.done }} done · {{ r.when }} · usually {{ r.usual }}{% if r.ignored > 0 %} · {{ r.ignored }} ignored this week{% endif %}{% if r.held %} · on hold{% endif %}</p>
+      <p class="mt-1 text-xs {% if r.pressing %}font-semibold text-orange{% else %}text-muted{% endif %}">{{ r.reason }}</p>
+      <ul class="mt-1 text-xs text-muted">{% for s in r.steps %}<li>Step {{ loop.index }}: {{ s }}</li>{% endfor %}</ul>
+    </li>
+    {% endfor %}
+  </ul>
+
+  <p class="mb-2 mt-6 px-1 text-sm font-bold uppercase tracking-wider text-muted">Learned from your taps (last 4 weeks)</p>
+  {% if learned|length == 0 %}<p class="px-1 text-sm text-muted">Nothing yet: a card needs about 8 taps made in the moment at a steady time.</p>{% endif %}
+  <ul class="space-y-1 px-1 text-sm">{% for l in learned %}<li>{{ l[0] }} · usually {{ l[1] }}</li>{% endfor %}</ul>
+</main>
+{% endblock %}

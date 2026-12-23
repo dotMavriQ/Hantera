@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { watchErrors, trackCsp } from "./helpers.js";
 
-const PAGES = ["/", "/week", "/history", "/cards", "/lists", "/lists/3", "/team", "/settings"];
+const PAGES = ["/", "/week", "/history", "/cards", "/lists", "/lists/3", "/team", "/settings", "/check"];
 
 test.beforeEach(async ({ page }) => { await trackCsp(page); });
 

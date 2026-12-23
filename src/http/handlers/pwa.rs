@@ -176,6 +176,7 @@ pub async fn test_push(state: AppState, me: Me) -> AppResult<Response> {
         body: "Notifications work on this device. 🎉".into(),
         url: "/settings#notifications".into(),
         tag: "test".into(),
+        actions: vec![],
         id: None,
         urgency: Urgency::High,
         ttl: 60,
