@@ -79,6 +79,20 @@ pub async fn set_card_prefs(id: i64, prefs: &CardPrefs, now: At) -> AppResult<()
 
 /// # Errors
 /// On a database error.
+pub async fn set_theme(id: i64, theme: &str, now: At) -> AppResult<()> {
+    let theme = match theme {
+        "light" => "light",
+        "dark" => "dark",
+        _ => "auto",
+    };
+    db::query!("UPDATE users SET theme = {theme}, updated_at = {now} WHERE id = {id}")
+        .update()
+        .await?;
+    Ok(())
+}
+
+/// # Errors
+/// On a database error.
 pub async fn set_second_tab(id: i64, tab: &str, now: At) -> AppResult<()> {
     let tab = if tab == "lists" { "lists" } else { "week" };
     db::query!("UPDATE users SET second_tab = {tab}, updated_at = {now} WHERE id = {id}")

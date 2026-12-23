@@ -83,6 +83,18 @@
 </details>
 {% endif %}
 
+{# ── Look ── #}
+<h2 class="mb-2 mt-8 flex items-center gap-2 px-1 text-sm font-bold uppercase tracking-wider text-muted">{{ ui.icon("sun", class="size-4") }}Look</h2>
+<form method="post" action="/settings/theme" class="rounded-card bg-surface p-3 shadow-card" hx-boost="false">
+  {{ ui.csrf(shell.csrf) }}
+  <p class="px-1 text-sm">The same on every device you use. Auto follows each device.</p>
+  <div class="mt-3 grid grid-cols-3 gap-1 rounded-2xl bg-sunken p-1 text-sm font-bold text-muted">
+    {% for value, label, icon in [("auto", "Auto", "sliders"), ("light", "Light", "sun"), ("dark", "Dark", "moon")] %}
+    <button name="theme" value="{{ value }}" class="flex items-center justify-center gap-2 rounded-xl py-2.5 {% if shell.theme == value %}bg-surface text-fg shadow-card{% endif %}" aria-pressed="{% if shell.theme == value %}true{% else %}false{% endif %}">{{ ui.icon(icon, class="size-4") }}{{ label }}</button>
+    {% endfor %}
+  </div>
+</form>
+
 {# ── Bottom bar (also: hold the second tab) ── #}
 <h2 class="mb-2 mt-8 flex items-center gap-2 px-1 text-sm font-bold uppercase tracking-wider text-muted">{{ ui.icon("sliders", class="size-4") }}Bottom bar</h2>
 <form method="post" action="/team/tab" class="rounded-card bg-surface p-3 shadow-card">

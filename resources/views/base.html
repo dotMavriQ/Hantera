@@ -1,8 +1,8 @@
 {% import "macros.ui" as ui %}<!doctype html>
-<html lang="en">
+<html lang="en" data-theme="{{ shell.theme }}">
 <head>
   <title>{% block title %}Hantera{% endblock %}</title>
-  {% set v = shell.v %}{% include "_head" %}
+  {% set v = shell.v %}{% set theme = shell.theme %}{% include "_head" %}
   <meta name="csrf-token" content="{{ shell.csrf }}">
 </head>
 <body class="min-h-dvh" hx-boost="true" data-version="{{ shell.v }}">

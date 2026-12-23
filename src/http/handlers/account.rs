@@ -461,6 +461,25 @@ pub async fn set_timezone(
 
 #[derive(Deserialize)]
 #[derive(serde::Serialize)]
+pub struct ThemeForm {
+    theme: String,
+}
+
+/// Light, dark, or whatever each device prefers. Saved on the account, so every device matches.
+pub async fn set_theme(
+    state: AppState,
+    me: Me,
+    Form(f): Form<ThemeForm>,
+) -> AppResult<Response> {
+    if !matches!(f.theme.as_str(), "auto" | "light" | "dark") {
+        return Err(AppError::invalid("Unknown theme.").into());
+    }
+    users::set_theme(me.user.id, &f.theme, state.now()).await?;
+    Ok(Redirect::to("/settings").into_response())
+}
+
+#[derive(Deserialize)]
+#[derive(serde::Serialize)]
 pub struct NotificationForm {
     morning: Option<String>,
     morning_hour: i64,

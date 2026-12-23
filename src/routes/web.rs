@@ -50,6 +50,7 @@ pub fn routes(route: &mut Router) {
     route.get("/settings", account::settings);
     route.post("/settings/password", account::change_password);
     route.post("/settings/timezone", account::set_timezone);
+    route.post("/settings/theme", account::set_theme);
     route.post("/settings/notifications", account::save_notifications);
     route.post("/settings/sessions/{id}/end", account::end_session);
     route.post("/settings/sessions/end-others", account::end_other_sessions);

@@ -25,6 +25,10 @@
   --done: color-mix(in oklab, var(--surface), var(--green) 12%);
 }
 
+/* A chosen theme wins over the device's. */
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+
 @theme {
   --color-bg: var(--bg);
   --color-deep: var(--bg-deep);

@@ -635,3 +635,22 @@ async fn your_face_opens_you_and_settings(app: Application) {
     let html = you.text();
     assert!(html.contains(r#"href="/settings""#) && html.contains(r#"action="/logout""#) && html.contains("Gentle"));
 }
+
+#[laravel::test]
+async fn the_theme_is_the_same_on_every_device(app: Application) {
+    person("ann@example.test", "Ann").await;
+    let phone = sign_in(&app, "ann@example.test").await;
+    let laptop = sign_in(&app, "ann@example.test").await;
+    assert!(app.get("/").with_cookies_from(&phone).await.text().contains(r#"data-theme="auto""#));
+    let token = csrf(&app, &phone).await;
+    app.post("/settings/theme")
+        .with_cookies_from(&phone)
+        .form([("theme", "dark"), ("_token", token.as_str())])
+        .await
+        .assert_redirect();
+    let html = app.get("/").with_cookies_from(&laptop).await.text();
+    assert!(html.contains(r#"data-theme="dark""#) && html.contains(r##"<meta name="theme-color" content="#282828">"##));
+    let token = csrf(&app, &laptop).await;
+    let bad = app.post("/settings/theme").with_cookies_from(&laptop).form([("theme", "neon"), ("_token", token.as_str())]).await;
+    assert!(bad.status().is_client_error());
+}

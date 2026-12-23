@@ -16,6 +16,7 @@ pub struct User {
     pub remember_token: Option<RememberToken>,
     pub color: String,
     pub second_tab: String,
+    pub theme: String,
     pub card_prefs: String,
     pub timezone: String,
     pub avatar_version: Option<String>,

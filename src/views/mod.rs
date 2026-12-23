@@ -40,6 +40,8 @@ pub struct Shell {
     pub me: Member,
     pub active: &'static str,
     pub tab2: &'static str,
+    /// "auto", "light" or "dark".
+    pub theme: &'static str,
     pub csrf: String,
     /// Cache-busting version for static files.
     pub v: &'static str,
@@ -63,6 +65,11 @@ impl Shell {
                 "Lists"
             } else {
                 "Week"
+            },
+            theme: match me.theme.as_str() {
+                "light" => "light",
+                "dark" => "dark",
+                _ => "auto",
             },
             csrf: csrf.to_string(),
             v,
