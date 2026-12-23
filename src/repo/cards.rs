@@ -560,6 +560,7 @@ pub async fn append_subtask(
     let (count, last): (i64, Option<i64>) =
         db::query!(&mut tx, "SELECT COUNT(*), MAX(position) FROM subtasks WHERE card_id = {card_id}").select_one_as().await.and_then(|row| row.ok_or_else(|| crate::support::AppError::NotFound.into()))?;
     if usize::try_from(count).unwrap_or(0) >= MAX_SUBTASKS {
+        tx.rollback().await?;
         return Err(AppError::invalid(
             "That's as many subtasks as a card can hold.",
         ).into());
@@ -667,11 +668,14 @@ pub async fn check(
 ) -> AppResult<Checked> {
     let day: Day = day.into();
     let mut tx = crate::support::begin_write().await?;
-    let card = find(&mut tx, card_id)
-        .await?
-        .filter(|c| c.shared || c.user_id == viewer)
-        .ok_or(AppError::NotFound)?;
+    // Every way out before the commit rolls back: a write transaction that is only dropped keeps
+    // the database locked until the connection is discarded.
+    let Some(card) = find(&mut tx, card_id).await?.filter(|c| c.shared || c.user_id == viewer) else {
+        tx.rollback().await?;
+        return Err(AppError::NotFound.into());
+    };
     if card.archived_at.is_some() {
+        tx.rollback().await?;
         return Err(AppError::invalid("That card is archived.").into());
     }
     let per_tap = card.difficulty.clamp(1, 5);
@@ -681,6 +685,7 @@ pub async fn check(
         Kind::Routine => {
             // "Every few days, after the last time" can be done early: it just moves the next one.
             if !card.is_due_on(*day) && !card.rule().is_rolling() {
+                tx.rollback().await?;
                 return Err(AppError::invalid("That isn't due today.").into());
             }
             let done: i64 = completions_on(&mut tx, &[card.id], day)
@@ -707,6 +712,7 @@ pub async fn check(
             let open: i64 =
                 db::query!(&mut tx, "SELECT COUNT(*) FROM subtasks WHERE card_id = {card.id} AND done = 0").select_one_as().await.and_then(|row| row.ok_or_else(|| crate::support::AppError::NotFound.into()))?;
             if open > 0 {
+                tx.rollback().await?;
                 return Err(AppError::invalid(format!(
                     "Finish the {open} subtask{} first.",
                     if open == 1 { "" } else { "s" }
@@ -723,6 +729,7 @@ pub async fn check(
                 .sum();
             if let Some(cap) = card.daily_cap {
                 if today >= cap {
+                    tx.rollback().await?;
                     return Err(AppError::invalid("That's the cap for today.").into());
                 }
                 times = times.min(cap - today);

@@ -323,7 +323,10 @@ struct Activity {
     url: String,
 }
 
-fn spread(_state: &Hantera, doer: i64, want: fn(&store::Prefs) -> bool, a: Activity) {
+/// Tells the rest of the team, in the background so the person who acted isn't kept waiting.
+/// When pushes are only captured (tests), it runs before returning instead: background work
+/// must not outlive the request that started it, or it writes into the next test's database.
+async fn spread(state: &Hantera, doer: i64, want: fn(&store::Prefs) -> bool, a: Activity) {
     let Activity {
         kind,
         key,
@@ -331,7 +334,7 @@ fn spread(_state: &Hantera, doer: i64, want: fn(&store::Prefs) -> bool, a: Activ
         body,
         url,
     } = a;
-    laravel::task::spawn(async move {
+    let work = async move {
         let result: laravel::Result<()> = async {
             let state = crate::http::handlers::state().await?;
             for user in users::team()
@@ -362,7 +365,12 @@ fn spread(_state: &Hantera, doer: i64, want: fn(&store::Prefs) -> bool, a: Activ
         if let Err(e) = result {
             tracing::warn!(error = %e, kind, "activity push failed");
         }
-    });
+    };
+    if matches!(state.pusher.transport, super::Transport::Capture(_)) {
+        work.await;
+    } else {
+        laravel::task::spawn(work);
+    }
 }
 
 /// Someone finished a shared card: tell the rest of the team (if they want to know).
@@ -394,7 +402,8 @@ pub async fn card_done(state: &Hantera, card_id: i64, doer: i64) {
             body: format!("Done by {}", who.name),
             url: "/".into(),
         },
-    );
+    )
+    .await;
 }
 
 /// Someone added to a shared list. At most one push per list and person every 10 minutes,
@@ -419,7 +428,8 @@ pub async fn list_item_added(state: &Hantera, list: &List, doer: i64, item: &str
             body: format!("{} is adding things, starting with {item}", who.name),
             url: format!("/lists/{}", list.id),
         },
-    );
+    )
+    .await;
 }
 
 #[cfg(test)]

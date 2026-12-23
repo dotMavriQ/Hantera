@@ -276,6 +276,28 @@ async fn the_morning_plan_goes_out_exactly_once(app: Application) {
 }
 
 #[laravel::test]
+async fn finishing_a_shared_card_tells_the_rest_of_the_team(app: Application) {
+    app.travel_to(at("2026-12-11T12:00:00Z"));
+    let ann = person("ann@example.test", "Ann").await;
+    let bo = person("bo@example.test", "Bo").await;
+    let day = today(&ann).await;
+    let f = cards::CardForm { kind: "routine".into(), title: "Walk the dog".into(), repeat: Some("daily".into()), ..Default::default() };
+    let fields = f.fields(Kind::Routine, day).expect("fields");
+    let card = cards::create(ann.id, Kind::Routine, true, &fields, None, hantera().await.now()).await.expect("card");
+    with_device(ann.id).await;
+    with_device(bo.id).await;
+    // Off unless asked for.
+    scheduler::card_done(&*hantera().await, card.id, ann.id).await;
+    assert!(sent().await.is_empty());
+    store::save_prefs(bo.id, &store::Prefs { team_activity: true, ..Default::default() }).await.expect("prefs");
+    scheduler::card_done(&*hantera().await, card.id, ann.id).await;
+    let sent = sent().await;
+    assert_eq!(sent.len(), 1, "Bo hears about it, Ann doesn't");
+    assert!(sent[0].1.title.ends_with("Walk the dog"));
+    assert_eq!(sent[0].1.body, "Done by Ann");
+}
+
+#[laravel::test]
 async fn nothing_is_sent_past_the_morning_window(app: Application) {
     // 11:30: past the morning window. A server that was down at 08:00 stays quiet.
     app.travel_to(at("2026-12-11T11:30:00Z"));

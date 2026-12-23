@@ -19,7 +19,7 @@ pub fn configure() -> ApplicationBuilder {
 
             ("MAIL_MAILER", "log"),
             // Never the imported production copy in storage/app/hantera.sqlite.
-            ("DATABASE_URL", "sqlite:storage/app/testing.sqlite?mode=rwc"),
+            ("DATABASE_URL", "sqlite:storage/app/testing.sqlite?mode=rwc&busy_timeout=5000"),
             ("HANTERA_PUSH_CAPTURE", "true"),
             ("OTEL_SDK_DISABLED", "true"),
             ("QUEUE_CONNECTION", "sync"),
