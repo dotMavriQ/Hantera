@@ -1,4 +1,5 @@
 {% extends "base" %}
+{% import "macros.ui" as ui %}
 {% block content %}
 <main class="pb-8">
   <header class="pt-2">
@@ -12,6 +13,11 @@
     <a href="/smart" class="text-muted underline">now</a>
   </form>
   <p class="mt-4 rounded-card bg-surface p-4 font-semibold shadow-card">{{ verdict }}</p>
+  <form method="post" action="/smart/send" class="mt-3" hx-boost="false">
+    {{ ui.csrf(shell.csrf) }}
+    <button class="w-full rounded-2xl bg-fg py-3 text-sm font-extrabold text-bg active:scale-[0.98] transition">Send the top reminder to my devices now</button>
+  </form>
+  {% if sent is not none %}{% set s = sent %}<p class="mt-2 px-1 text-sm font-semibold text-green">{{ s }}</p>{% endif %}
   <p class="mt-2 px-1 text-xs text-muted">At {{ at }} · waking day {{ waking }} (from quiet hours) · reminders: {{ level }} ({{ budget }} a day), {{ sent_today }} sent today{% if since_last is not none %}, last {{ since_last }} min ago{% endif %}</p>
 
   <p class="mb-2 mt-6 px-1 text-sm font-bold uppercase tracking-wider text-muted">Today's essentials</p>

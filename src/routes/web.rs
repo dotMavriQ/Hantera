@@ -63,6 +63,7 @@ pub fn routes(route: &mut Router) {
     // Smart days
     route.get("/check", smart::check);
     route.get("/smart", smart::preview);
+    route.post("/smart/send", smart::send_now);
     route.post("/nudges/{id}/{action}", smart::nudge_action);
 
     // Signing in

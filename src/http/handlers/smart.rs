@@ -64,6 +64,49 @@ pub async fn check(state: AppState, me: Me) -> AppResult<Response> {
 pub struct PreviewQuery {
     /// Pretend it's this time today ("HH:MM").
     at: Option<String>,
+    /// What "Send this now" did.
+    sent: Option<String>,
+}
+
+/// "Send this now" on the preview page: pushes the reminder for the most pressing card to
+/// this person's devices straight away, buttons and all, whatever the budget says. Logged as
+/// a test, so it doesn't use up the day's reminders.
+pub async fn send_now(state: AppState, me: Me) -> AppResult<Response> {
+    if !state.config.smart_preview {
+        return Err(AppError::NotFound.into());
+    }
+    let (ctx, all, items) = plan::load(&me.user, &state.clock).await?;
+    let ranked = plan::candidates(&ctx, &items, false);
+    let pick = ranked.first().cloned().or_else(|| {
+        items.first().map(|i| smart::Candidate { card_id: i.card_id, score: 0.0, reason: "Test reminder".into(), owed: 0 })
+    });
+    let Some(top) = pick else {
+        return Ok(axum::response::Redirect::to("/smart?sent=nothing").into_response());
+    };
+    let card = all.iter().find(|c| c.id == top.card_id).ok_or(AppError::NotFound)?;
+    let title = format!("{} {}", card.emoji(), card.title);
+    let key = format!("{}", state.now().0.timestamp_micros());
+    let id = store::claim(me.user.id, "smart-test", &key, &title, &top.reason, "/", state.now())
+        .await?
+        .ok_or(AppError::NotFound)?;
+    store::set_card(id, card.id).await?;
+    let msg = crate::push::Message {
+        title,
+        body: top.reason,
+        url: format!("/#card-{}", card.id),
+        tag: "smart".into(),
+        id: Some(id),
+        actions: vec![
+            crate::push::Action { action: "done", title: "Done" },
+            crate::push::Action { action: "later", title: "Later" },
+            crate::push::Action { action: "skip", title: "Skip today" },
+        ],
+        urgency: crate::push::Urgency::High,
+        ttl: 600,
+    };
+    let out = state.pusher.send_to_user(me.user.id, &msg).await?;
+    store::finish(id, out.status(), i64::try_from(out.delivered).unwrap_or(0)).await?;
+    Ok(axum::response::Redirect::to(&format!("/smart?sent={}", out.status())).into_response())
 }
 
 #[derive(serde::Serialize)]
@@ -92,6 +135,7 @@ pub struct PreviewPage {
     sent_today: usize,
     since_last: Option<i64>,
     verdict: String,
+    sent: Option<String>,
     rows: Vec<Row>,
     learned: Vec<(String, String)>,
 }
@@ -169,6 +213,12 @@ pub async fn preview(state: AppState, me: Me, Query(q): Query<PreviewQuery>) -> 
         sent_today: ctx.sent_today,
         since_last: ctx.since_last,
         verdict,
+        sent: q.sent.map(|s| match s.as_str() {
+            "sent" => "Sent to your devices.".to_string(),
+            "no_devices" => "No devices: turn notifications on in Settings first.".to_string(),
+            "nothing" => "Nothing to send: no essentials today.".to_string(),
+            other => format!("Push result: {other}"),
+        }),
         rows,
         learned,
     })

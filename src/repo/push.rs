@@ -277,7 +277,7 @@ pub async fn smart_since(user_id: i64, since: At) -> AppResult<Vec<(Option<i64>,
 /// # Errors
 /// On a database error.
 pub async fn smart_card(user_id: i64, id: i64) -> AppResult<Option<i64>> {
-    let row: Option<(Option<i64>,)> = db::query!("SELECT card_id FROM notifications WHERE id = {id} AND user_id = {user_id} AND kind = 'smart'").select_one_as().await?;
+    let row: Option<(Option<i64>,)> = db::query!("SELECT card_id FROM notifications WHERE id = {id} AND user_id = {user_id} AND kind IN ('smart', 'smart-test')").select_one_as().await?;
     Ok(row.and_then(|r| r.0))
 }
 
