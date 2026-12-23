@@ -380,18 +380,76 @@ pub fn budget(level: &str) -> usize {
     }
 }
 
-/// The least time between two reminders, in minutes.
+/// The least time between two reminders, in minutes (Firm: [`FIRM_GAP`]).
 pub const MIN_GAP: i64 = 90;
+pub const FIRM_GAP: i64 = 60;
 
-/// What to send now, if anything: the most pressing candidate, plus how many others are
-/// waiting. Nothing when the day's budget is spent, the last reminder was too recent, or
-/// nothing is pressing enough.
+/// The least time between two reminders at this setting.
 #[must_use]
-pub fn pick(mut candidates: Vec<Candidate>, sent_today: usize, level: &str, minutes_since_last: Option<i64>) -> Option<(Candidate, usize)> {
-    if sent_today >= budget(level) || minutes_since_last.is_some_and(|m| m < MIN_GAP) {
+pub fn min_gap(level: &str) -> i64 {
+    if level == "firm" { FIRM_GAP } else { MIN_GAP }
+}
+
+/// How much each reminder a card already got today lowers its rank, so one card can't use
+/// up the day: teeth at nine in the evening beats a third nudge about water.
+pub const SHARE: f64 = 0.6;
+
+/// A candidate's score after the reminders this card already got today. Late tasks keep
+/// their place above the threshold: they nag until done.
+#[must_use]
+pub fn shared(mut c: Candidate, sent_about_it: usize, overdue: bool) -> Candidate {
+    let n = i32::try_from(sent_about_it.min(4)).unwrap_or(4);
+    c.score *= SHARE.powi(n);
+    if overdue {
+        c.score = c.score.max(THRESHOLD);
+    }
+    c
+}
+
+/// How many of today's reminders (card, minute sent) count against `item` now. For a card
+/// tied to parts of the day, only those about its current step: teeth's morning reminder
+/// doesn't count against the evening one. For everything else, all of today's.
+#[must_use]
+pub fn reminders_about(item: &Item, day: Waking, profile: Option<&Profile>, now: i32, sent: &[(i64, i32)]) -> usize {
+    let steps = steps(item, day, profile);
+    let since = if item.parts.len() == steps.len() && steps.len() > 1 {
+        steps.iter().filter(|s| s.nudge_at <= now).map(|s| s.open).max().unwrap_or(i32::MIN)
+    } else {
+        i32::MIN
+    };
+    sent.iter().filter(|(card, at)| *card == item.card_id && *at >= since).count()
+}
+
+/// The day's budget is spread over the waking day: it's cut into as many equal parts as
+/// there are reminders, and each part allows one more. The part we're in, and how far
+/// through it we are (0 to 1).
+fn part_of_budget(level: &str, day: Waking, now: i32) -> Option<(usize, f64)> {
+    let n = budget(level);
+    if n == 0 {
         return None;
     }
-    candidates.retain(|c| c.score >= THRESHOLD);
+    let len = f64::from((day.end - day.start).max(60)) / n as f64;
+    let into = f64::from((now - day.start).max(0)) / len;
+    let part = (into.floor() as usize).min(n - 1);
+    Some((part, (into - part as f64).clamp(0.0, 1.0)))
+}
+
+/// What to send now, if anything: the most pressing candidate, plus how many others are
+/// waiting.
+///
+/// Nothing when this part of the day's budget is used, the last reminder was too recent,
+/// or nothing is pressing enough *yet*: early in a part only something urgent gets
+/// through, and the bar lowers as the part runs out. So each reminder goes to the moment
+/// that matters most in its part of the day, not to the first thing that qualifies.
+#[must_use]
+pub fn pick(mut candidates: Vec<Candidate>, sent_today: usize, level: &str, minutes_since_last: Option<i64>, now: i32, day: Waking) -> Option<(Candidate, usize)> {
+    let (part, through) = part_of_budget(level, day, now)?;
+    if sent_today > part || minutes_since_last.is_some_and(|m| m < min_gap(level)) {
+        return None;
+    }
+    // Something really pressing never waits for the end of a part.
+    let bar = (THRESHOLD + 0.5 * (1.0 - through)).min(0.85);
+    candidates.retain(|c| c.score >= bar);
     candidates.sort_by(|a, b| b.score.total_cmp(&a.score).then(a.card_id.cmp(&b.card_id)));
     let mut it = candidates.into_iter();
     let top = it.next()?;
@@ -553,15 +611,89 @@ mod tests {
         assert!(p[&1].slot(0).is_none());
     }
 
+    /// Plays a whole day minute by minute, as the scheduler would, with nothing ever tapped.
+    fn play_day(items: &[Item], level: &str) -> Vec<(i32, i64, String)> {
+        let mut sent: Vec<(i32, i64, String)> = Vec::new();
+        for now in DAY.start..DAY.end {
+            let candidates = items
+                .iter()
+                .filter_map(|i| {
+                    let c = assess(i, DAY, None, now, 0)?;
+                    let log: Vec<(i64, i32)> = sent.iter().map(|s| (s.1, s.0)).collect();
+                    let about = reminders_about(i, DAY, None, now, &log);
+                    Some(shared(c, about, matches!(i.need, Need::Overdue(_))))
+                })
+                .collect();
+            let since = sent.last().map(|s| i64::from(now - s.0));
+            if let Some((top, _)) = pick(candidates, sent.len(), level, since, now, DAY) {
+                sent.push((now, top.card_id, top.reason));
+            }
+        }
+        sent
+    }
+
+    #[test]
+    fn a_gentle_day_keeps_a_reminder_for_the_evening() {
+        let teeth = Item { card_id: 1, need: Need::Times(2), done: 0, parts: parse_parts(Some("morning,evening")) };
+        let water = Item { card_id: 2, need: Need::Times(8), done: 0, parts: vec![] };
+        let day = play_day(&[teeth.clone(), water.clone()], "gentle");
+        assert_eq!(day.len(), 2, "{day:?}");
+        assert!(day[0].0 < at(14, 30), "{day:?}");
+        assert_eq!(day[1].1, 1, "the evening one is teeth: {day:?}");
+        assert!(day[1].0 >= at(21, 0) && day[1].2 == "Evening one still open", "{day:?}");
+        // Normal: four, spread out, and water doesn't take them all.
+        let normal = play_day(&[teeth, water], "normal");
+        assert!(normal.len() >= 3, "{normal:?}");
+        assert!(normal.windows(2).all(|w| w[1].0 - w[0].0 >= 90), "{normal:?}");
+        assert!(normal.iter().any(|s| s.1 == 1) && normal.iter().any(|s| s.1 == 2), "{normal:?}");
+        assert_eq!(normal.last().unwrap().1, 1, "{normal:?}");
+        assert_eq!(normal.iter().filter(|s| s.1 == 1).count(), 2, "teeth, morning and evening: {normal:?}");
+    }
+
     #[test]
     fn picks_one_within_the_budget() {
         let c = |id, score| Candidate { card_id: id, score, reason: String::new(), owed: 1 };
         let all = vec![c(1, 0.6), c(2, 0.9), c(3, 0.3)];
-        let (top, more) = pick(all.clone(), 0, "gentle", None).unwrap();
+        let late = at(21, 50);
+        let (top, more) = pick(all.clone(), 1, "gentle", None, late, DAY).unwrap();
         assert_eq!((top.card_id, more), (2, 1));
-        assert!(pick(all.clone(), 2, "gentle", None).is_none(), "budget spent");
-        assert!(pick(all.clone(), 0, "off", None).is_none());
-        assert!(pick(all.clone(), 0, "firm", Some(30)).is_none(), "too soon after the last one");
-        assert!(pick(vec![c(3, 0.3)], 0, "firm", None).is_none(), "nothing pressing");
+        assert!(pick(all.clone(), 2, "gentle", None, late, DAY).is_none(), "budget spent");
+        assert!(pick(all.clone(), 1, "gentle", None, at(10, 0), DAY).is_none(), "second half not reached");
+        assert!(pick(all.clone(), 0, "off", None, late, DAY).is_none());
+        assert!(pick(all.clone(), 0, "firm", Some(30), late, DAY).is_none(), "too soon after the last one");
+        assert!(pick(vec![c(3, 0.3)], 0, "firm", None, late, DAY).is_none(), "nothing pressing");
+        assert!(pick(vec![c(1, 0.6)], 0, "gentle", None, at(7, 30), DAY).is_none(), "early in a part, wait for something urgent");
+    }
+}
+
+#[cfg(test)]
+mod show {
+    //! `cargo test --lib smart::show -- --ignored --nocapture` prints a simulated day.
+    use super::*;
+
+    #[test]
+    #[ignore = "prints, asserts nothing"]
+    fn print_days() {
+        let day = Waking { start: 7 * 60, end: 22 * 60 };
+        let teeth = Item { card_id: 1, need: Need::Times(2), done: 0, parts: parse_parts(Some("morning,evening")) };
+        let water = Item { card_id: 2, need: Need::Times(8), done: 0, parts: vec![] };
+        let names = |id: i64| if id == 1 { "Brush teeth" } else { "Hydration" };
+        for level in ["gentle", "normal", "firm"] {
+            let mut sent: Vec<(i32, i64, String)> = Vec::new();
+            for now in day.start..day.end {
+                let log: Vec<(i64, i32)> = sent.iter().map(|s| (s.1, s.0)).collect();
+                let cs = [&teeth, &water]
+                    .iter()
+                    .filter_map(|i| Some(shared(assess(i, day, None, now, 0)?, reminders_about(i, day, None, now, &log), false)))
+                    .collect();
+                if let Some((top, _)) = pick(cs, sent.len(), level, sent.last().map(|s| i64::from(now - s.0)), now, day) {
+                    sent.push((now, top.card_id, top.reason));
+                }
+            }
+            println!("{level}:");
+            for (at, id, why) in sent {
+                println!("  {}  {:12} {why}", clock(at), names(id));
+            }
+        }
     }
 }

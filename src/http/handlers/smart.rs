@@ -159,13 +159,13 @@ pub async fn preview(state: AppState, me: Me, Query(q): Query<PreviewQuery>) -> 
         }
     }
     let candidates = plan::candidates(&ctx, &items, true);
-    let verdict = match smart::pick(candidates.clone(), ctx.sent_today, &ctx.level, ctx.since_last) {
+    let verdict = match smart::pick(candidates.clone(), ctx.sent_today, &ctx.level, ctx.since_last, ctx.now, ctx.waking) {
         Some((top, more)) => {
             let title = all.iter().find(|c| c.id == top.card_id).map_or_else(String::new, |c| format!("{} {}", c.emoji(), c.title));
             format!("Would send: “{title}: {}”{}", top.reason, if more > 0 { format!(" (+{more} more waiting)") } else { String::new() })
         }
         None if ctx.sent_today >= smart::budget(&ctx.level) => "Would send nothing: today's reminders are used up.".into(),
-        None if ctx.since_last.is_some_and(|m| m < smart::MIN_GAP) => "Would send nothing: the last reminder was too recent.".into(),
+        None if ctx.since_last.is_some_and(|m| m < smart::min_gap(&ctx.level)) => "Would send nothing: the last reminder was too recent.".into(),
         None => "Would send nothing: nothing is pressing enough right now.".into(),
     };
     let mut rows: Vec<Row> = items

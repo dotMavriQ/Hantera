@@ -173,7 +173,7 @@ async fn nudge(state: &Hantera, user: &User) -> laravel::Result<()> {
         return Ok(());
     }
     let candidates = crate::views::smart::candidates(&ctx, &items, true);
-    let Some((top, more)) = crate::domain::smart::pick(candidates, ctx.sent_today, &ctx.level, ctx.since_last) else {
+    let Some((top, more)) = crate::domain::smart::pick(candidates, ctx.sent_today, &ctx.level, ctx.since_last, ctx.now, ctx.waking) else {
         return Ok(());
     };
     let Some(card) = all.iter().find(|c| c.id == top.card_id) else {

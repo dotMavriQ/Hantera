@@ -39,6 +39,8 @@ pub struct Context {
     /// Smart reminders already sent today, and minutes since the last one.
     pub sent_today: usize,
     pub since_last: Option<i64>,
+    /// Today's smart reminders: (card, minute of the day sent).
+    pub sent_log: Vec<(i64, i32)>,
     /// Minutes since this person last tapped anything.
     pub last_tap: Option<i64>,
 }
@@ -83,13 +85,14 @@ pub async fn context(user: &User, clock: &Clock) -> AppResult<Context> {
         }
     }
     let start_of_day = clock.local(tz) - Duration::minutes(i64::from(minute_of(day, clock.local(tz))));
-    let today_sent: Vec<i64> = sent
+    let is_today = |at: i64| {
+        chrono::DateTime::from_timestamp(at, 0).is_some_and(|t| t.with_timezone(&tz).naive_local() >= start_of_day)
+    };
+    let today_sent: Vec<i64> = sent.iter().map(|(_, at)| at.timestamp()).filter(|at| is_today(*at)).collect();
+    let sent_log: Vec<(i64, i32)> = sent
         .iter()
-        .map(|(_, at)| at.timestamp())
-        .filter(|at| {
-            chrono::DateTime::from_timestamp(*at, 0)
-                .is_some_and(|t| t.with_timezone(&tz).naive_local() >= start_of_day)
-        })
+        .filter(|(_, at)| is_today(at.timestamp()))
+        .filter_map(|(card, at)| Some((card.as_ref().copied()?, minute_of(day, at.with_timezone(&tz).naive_local()))))
         .collect();
     Ok(Context {
         day,
@@ -100,6 +103,7 @@ pub async fn context(user: &User, clock: &Clock) -> AppResult<Context> {
         ignored,
         level: prefs.nudges,
         sent_today: today_sent.len(),
+        sent_log,
         since_last: today_sent.last().map(|at| (now_at.timestamp() - at) / 60),
         last_tap: taps.iter().map(|t| t.at.timestamp()).max().map(|at| (now_at.timestamp() - at) / 60),
     })
@@ -146,7 +150,14 @@ pub fn candidates(ctx: &Context, items: &[Item], backoff: bool) -> Vec<Candidate
             .filter(|i| !ctx.held.contains(&i.card_id))
             .filter_map(|i| {
                 let ignored = if backoff { ctx.ignored.get(&i.card_id).copied().unwrap_or(0) } else { 0 };
-                smart::assess(i, ctx.waking, ctx.profiles.get(&i.card_id), ctx.now, ignored)
+                let c = smart::assess(i, ctx.waking, ctx.profiles.get(&i.card_id), ctx.now, ignored)?;
+                // In the app, Next up shows what's pressing as it is; reminders share the day out.
+                Some(if backoff {
+                    let about = smart::reminders_about(i, ctx.waking, ctx.profiles.get(&i.card_id), ctx.now, &ctx.sent_log);
+                    smart::shared(c, about, matches!(i.need, Need::Overdue(_)))
+                } else {
+                    c
+                })
             })
             .collect(),
     )
