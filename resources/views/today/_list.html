@@ -5,7 +5,7 @@
       <p class="text-sm font-semibold text-muted">{{ t.date }}</p>
       <h1 class="text-4xl font-extrabold tracking-tight">{{ t.weekday }}</h1>
     </div>
-    <button type="button" class="relative mt-1 rounded-full ring-2 ring-line ring-offset-2 ring-offset-bg transition active:scale-95" hx-get="/me/photo" hx-target="#photo-sheet" hx-swap="innerHTML" aria-label="Signed in as {{ shell.me.name }}. Change your photo">{{ ui.avatar(shell.me, size="size-10 text-base") }}</button>
+    <button type="button" class="relative mt-1 rounded-full ring-2 ring-line ring-offset-2 ring-offset-bg transition active:scale-95" hx-get="/me" hx-target="#photo-sheet" hx-swap="innerHTML" aria-label="{{ shell.me.name }}: photo, settings and sign out">{{ ui.avatar(shell.me, size="size-10 text-base") }}</button>
   </header>
 
   {% include "today._summary" %}

@@ -310,13 +310,21 @@
   border-color: var(--d);
 }
 
-/* The new-card sheet shows only what the chosen kind needs. */
-.card-form:not(:has([name="kind"][value="routine"]:checked)) .for-routine,
-.card-form:not(:has([name="kind"][value="habit"]:checked)) .for-habit,
-.card-form:not(:has([name="kind"][value="task"]:checked)) .for-task,
-.card-form:not(:has([name="repeat"][value="custom"]:checked)) .for-custom,
-.card-form:not(:has([name="repeat"][value="weekly"]:checked, [name="repeat"][value="biweekly"]:checked, [name="repeat"][value="custom"]:checked)) .for-weekdays,
-.card-form:has([name="repeat"][value="custom"]:checked):not(:has([name="unit"] option[value="week"]:checked)) .for-weekdays {
+/* The card sheet shows only what the answer to "How often?" needs. */
+.card-form:not(:has([name="often"][value="once"]:checked)) .for-once,
+.card-form:not(:has([name="often"][value="daily"]:checked)) .for-daily,
+.card-form:not(:has([name="often"][value="days"]:checked)) .for-days,
+.card-form:not(:has([name="often"][value="every"]:checked)) .for-every,
+.card-form:not(:has([name="often"][value="count"]:checked)) .for-count,
+.card-form:has([name="often"][value="count"]:checked) .for-when,
+.card-form:has([name="often"][value="count"]:checked) .for-repeating,
+.card-form:has([name="often"][value="once"]:checked) .for-repeating,
+.card-form:has([name="often"][value="once"]:checked) .for-parts,
+.card-form:has([name="at_on"]:checked) .for-parts,
+.card-form:not(:has([name="at_on"]:checked)) .for-at-time,
+.card-form:not(:has([name="unit"] option[value="day"]:checked)) .for-after,
+.card-form[data-many]:has([name="often"][value="daily"]:checked) .for-at,
+.card-form[data-many]:has([name="often"][value="daily"]:checked) .for-at-time {
   display: none;
 }
 
@@ -402,4 +410,3 @@ svg .line-avg { stroke: var(--yellow); stroke-width: 1.5; stroke-dasharray: 4 3;
 }
 
 /* Times a day and time of day: routines and habits, not tasks. */
-.card-form:has([name="kind"][value="task"]:checked) .for-daily { display: none; }

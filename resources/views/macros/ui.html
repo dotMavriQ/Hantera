@@ -145,7 +145,7 @@
         {% if c.kind == "task" %}
           {% if c.due_label is not none %}{% set label = c.due_label %}<span class="inline-flex items-center gap-1 truncate {% if c.due_tone == "overdue" %}font-semibold text-red{% elif c.due_tone == "today" %}font-semibold text-orange{% endif %}">{{ label }}</span>{% else %}<span>No date</span>{% endif %}
         {% else %}
-          {% if c.times > 1 %}<span class="flex shrink-0 gap-0.5" aria-hidden="true">{% for on in c.goal_pips %}<span class="h-1.5 w-2.5 rounded-full {% if on %}pip-on{% else %}pip{% endif %}"></span>{% endfor %}</span>{% endif %}
+          {% if c.times > 1 %}<span class="flex shrink-0 gap-0.5" aria-hidden="true">{% for on in c.times_pips %}<span class="h-1.5 w-2.5 rounded-full {% if on %}pip-on{% else %}pip{% endif %}"></span>{% endfor %}</span>{% endif %}
           <span class="truncate">{% if c.times > 1 and c.state == "due" %}{{ c.count }} of {{ c.times }} today{% else %}{{ c.schedule }}{% endif %}{% if c.state == "later" %} · next {{ c.next }}{% endif %}{% if c.usual is not none and c.state == "due" %}{% set u = c.usual %} · {{ u }}{% endif %}</span>
         {% endif %}
       {% endif %}
@@ -203,16 +203,13 @@
 {# A habit: tap as often as it happens; the count resets at rollover. Taps are counted on the
    device straight away and sent in one go (js/app.js), so fast tapping never loses one. #}
 {% macro habit_card(c, back="/") %}
-<li id="card-{{ c.id }}" data-id="{{ c.id }}" class="d-{{ c.difficulty }} relative flex items-center gap-3 rounded-card p-3 transition-colors {% if c.state == "capped" or c.state == "met" %}bg-done{% else %}bg-surface shadow-card{% endif %}">
+<li id="card-{{ c.id }}" data-id="{{ c.id }}" class="d-{{ c.difficulty }} relative flex items-center gap-3 rounded-card p-3 transition-colors {% if c.state == "capped" %}bg-done{% else %}bg-surface shadow-card{% endif %}">
   {{ emoji_tile(c.emoji, c.hue) }}
   <button type="button" class="min-w-0 flex-1 text-left" hx-get="/cards/{{ c.id }}/edit?back={{ back }}" hx-target="#card-sheet" hx-swap="innerHTML">
     <span class="sr-only">Edit: </span>
     <span class="block font-semibold leading-snug break-words" data-card-title>{{ c.title }}</span>
     <span class="mt-1 flex items-center gap-1.5 text-xs text-muted">
-      {% if c.goal is not none %}{% set goal = c.goal %}
-        <span class="flex gap-0.5" aria-hidden="true">{% for on in c.goal_pips %}<span class="h-1.5 w-2.5 rounded-full {% if on %}pip-on{% else %}pip{% endif %}"></span>{% endfor %}</span>
-        <span>{% if c.state == "capped" %}<span class="font-semibold text-green">All {{ c.count }} done</span>{% elif c.state == "met" %}<span class="font-semibold text-green">Goal met</span>{% if c.count > goal %} · {{ c.count }}{% endif %}{% else %}{{ c.count }} of {{ goal }}{% endif %}{% if c.usual is not none %}{% set u = c.usual %} · {{ u }}{% endif %}</span>
-      {% elif c.cap is not none %}{% set cap = c.cap %}
+      {% if c.cap is not none %}{% set cap = c.cap %}
         <span class="flex gap-0.5" aria-hidden="true">{% for on in c.cap_pips %}<span class="h-1.5 w-2.5 rounded-full {% if on %}pip-on{% else %}pip{% endif %}"></span>{% endfor %}</span>
         <span>{% if c.state == "capped" %}<span class="font-semibold text-green">All {{ cap }} done</span>{% else %}{{ c.count }} of {{ cap }}{% endif %}</span>
       {% else %}
@@ -262,73 +259,90 @@
 
 {# The fields of a card, for a new card (f.mode == "new") or an edit. `f` is views::today::CardFormView. #}
 {% macro card_fields(f) %}
-    {% if f.mode == "new" %}
-    <fieldset class="mt-2 grid grid-cols-3 gap-1 rounded-2xl bg-sunken p-1 text-sm font-bold text-muted">
-      <legend class="sr-only">Kind</legend>
-      {% for k in ["routine", "habit", "task"] %}
-      <label class="seg"><input type="radio" name="kind" value="{{ k }}" class="sr-only" {% if f.kind == k %}checked{% endif %}><span class="block rounded-xl py-2 text-center capitalize transition">{{ k }}</span></label>
-      {% endfor %}
-    </fieldset>
-    {% else %}
-    <input type="radio" name="kind" value="{{ f.kind }}" checked hidden>
-    {% endif %}
-    <p class="mt-2 px-1 text-xs text-muted">
-      <span class="for-routine">Repeats on a schedule. Done once per due day.</span>
-      <span class="for-habit">Tap it every time it happens. Counts reset at rollover.</span>
-      <span class="for-task">A one-off. Gone once it's done.</span>
-    </p>
-
-    {{ emoji_field("card-" ~ f.mode, f.emoji_defaults, "What needs doing?", title=f.title, emoji=f.emoji, hue=f.hue, autofocus=f.mode == "new", reset=f.mode == "new") }}
+    {# One question decides what kind of card this is: "How often?". The kind follows from the
+       answer (repo::cards::CardForm::kind_or), and the sentence at the bottom, written by the
+       server as the form changes, says back exactly what will happen. #}
+    <input type="hidden" name="kind" value="{{ f.kind }}">
+    {{ emoji_field("card-" ~ f.mode, f.emoji_defaults, "What needs doing?", title=f.title, emoji=f.emoji, hue=f.hue, autofocus=f.mode == "new", reset=f.mode == "new", class="mt-2") }}
 
     <fieldset class="mt-5">
-      <legend class="px-1 text-xs font-bold uppercase tracking-wider text-muted">Difficulty · points</legend>
-      <div class="mt-2 grid grid-cols-5 gap-2">
-        {% for d in [(1, "Trivial"), (2, "Easy"), (3, "Medium"), (4, "Hard"), (5, "Epic")] %}
-        <label class="diff d-{{ d[0] }}"><input type="radio" name="difficulty" value="{{ d[0] }}" class="sr-only" {% if d[0] == f.difficulty %}checked{% endif %}><span class="flex flex-col items-center rounded-2xl border border-line bg-surface py-2 transition"><span class="text-lg font-extrabold leading-tight">{{ d[0] }}</span><span class="text-[0.65rem] font-semibold">{{ d[1] }}</span></span></label>
+      <legend class="px-1 text-xs font-bold uppercase tracking-wider text-muted">How often?</legend>
+      <div class="mt-2 flex flex-wrap gap-2 text-sm font-semibold">
+        {% for o in [("once", "Once"), ("daily", "Every day"), ("days", "Certain days"), ("every", "Every few days"), ("count", "Just count it")] %}
+        {% if f.mode == "new" or f.often == o[0] or (f.often != "once" and o[0] != "once") %}
+        <label class="chip"><input type="radio" name="often" value="{{ o[0] }}" class="sr-only" {% if f.often == o[0] %}checked{% endif %}><span class="block rounded-full border border-line bg-surface px-3.5 py-2 transition">{{ o[1] }}</span></label>
+        {% endif %}
         {% endfor %}
       </div>
+
+      <div class="for-once mt-3">
+        <div class="flex flex-wrap gap-2 text-sm font-semibold">
+          {% for q in [("", "No date"), ("0", "Today"), ("1", "Tomorrow"), ("7", "In a week")] %}
+          <label class="chip"><input type="radio" name="due_in" value="{{ q[0] }}" class="sr-only" {% if loop.first and (f.due_on|length == 0) %}checked{% endif %}><span class="block rounded-full border border-line bg-surface px-3.5 py-2 transition">{{ q[1] }}</span></label>
+          {% endfor %}
+          <input type="date" name="due_on" value="{{ f.due_on }}" aria-label="Pick a date" class="rounded-full border border-line bg-surface px-3.5 py-2">
+        </div>
+      </div>
+
+      <label class="for-daily mt-3 flex items-center justify-between gap-4 rounded-2xl border border-line bg-surface px-4 py-2.5">
+        <span><span class="block text-sm font-semibold">Times a day</span><span class="block text-xs text-muted">Teeth: 2. Water: 8.</span></span>
+        <input type="number" name="per_day" value="{{ f.per_day }}" min="1" max="50" inputmode="numeric" placeholder="1" aria-label="Times a day" class="w-16 rounded-xl border border-line bg-bg px-3 py-2 text-center">
+      </label>
+
+      <div class="for-days mt-3">
+        <fieldset>
+          <legend class="sr-only">On these days</legend>
+          <div class="grid grid-cols-7 gap-1.5 text-sm font-bold">
+            {% for w in [("mon", "M", "Monday"), ("tue", "T", "Tuesday"), ("wed", "W", "Wednesday"), ("thu", "T", "Thursday"), ("fri", "F", "Friday"), ("sat", "S", "Saturday"), ("sun", "S", "Sunday")] %}
+            <label class="chip"><input type="checkbox" name="weekdays" value="{{ w[0] }}" class="sr-only" aria-label="{{ w[2] }}" {% if w[0] in f.weekdays %}checked{% endif %}><span class="grid aspect-square place-items-center rounded-full border border-line bg-surface transition" title="{{ w[2] }}">{{ w[1] }}</span></label>
+            {% endfor %}
+          </div>
+        </fieldset>
+        <fieldset class="mt-2 grid grid-cols-2 gap-1 rounded-2xl bg-sunken p-1 text-sm font-bold text-muted">
+          <legend class="sr-only">Which weeks</legend>
+          {% for e in [("1", "Every week"), ("2", "Every other week")] %}
+          <label class="seg"><input type="radio" name="days_every" value="{{ e[0] }}" class="sr-only" {% if f.days_every == e[0] %}checked{% endif %}><span class="block rounded-xl py-2 text-center transition">{{ e[1] }}</span></label>
+          {% endfor %}
+        </fieldset>
+      </div>
+
+      <div class="for-every mt-3">
+        <div class="flex items-center gap-2 text-sm font-semibold">
+          <span>Every</span>
+          <input type="number" name="interval" value="{{ f.interval }}" min="1" max="99" inputmode="numeric" aria-label="How many" class="w-16 rounded-xl border border-line bg-surface px-3 py-2 text-center">
+          <select name="unit" aria-label="Unit" class="rounded-xl border border-line bg-surface px-3 py-2">
+            {% for u in [("day", "days"), ("week", "weeks"), ("month", "months")] %}<option value="{{ u[0] }}" {% if f.unit == u[0] %}selected{% endif %}>{{ u[1] }}</option>{% endfor %}
+          </select>
+        </div>
+        <label class="for-after mt-2 flex items-center gap-3 rounded-2xl border border-line bg-surface px-4 py-2.5">
+          <input type="checkbox" name="after" value="1" {% if f.after %}checked{% endif %} class="size-4 shrink-0">
+          <span><span class="block text-sm font-semibold">Count from the last time</span><span class="block text-xs text-muted">Done a day late? The next one moves too.</span></span>
+        </label>
+      </div>
+
+      <p class="for-count mt-3 px-1 text-sm text-muted">Tap it whenever it happens. No schedule, no reminders, nothing missed.</p>
     </fieldset>
 
-    <div class="for-routine mt-5">
-      <p class="px-1 text-xs font-bold uppercase tracking-wider text-muted">Repeats</p>
+    <fieldset class="for-when mt-5">
+      <legend class="px-1 text-xs font-bold uppercase tracking-wider text-muted">When</legend>
       <div class="mt-2 flex flex-wrap gap-2 text-sm font-semibold">
-        {% for r in [("daily", "Every day"), ("weekdays", "Weekdays"), ("weekly", "Weekly"), ("biweekly", "Every other week"), ("monthly", "Monthly"), ("custom", "Custom…")] %}
-        <label class="chip"><input type="radio" name="repeat" value="{{ r[0] }}" class="sr-only" {% if f.repeat == r[0] %}checked{% endif %}><span class="block rounded-full border border-line bg-surface px-3.5 py-2 transition">{{ r[1] }}</span></label>
+        {% for p in [("morning", "Morning"), ("day", "Afternoon"), ("evening", "Evening")] %}
+        <label class="chip for-parts"><input type="checkbox" name="parts" value="{{ p[0] }}" class="sr-only" {% if p[0] in f.parts %}checked{% endif %}><span class="block rounded-full border border-line bg-surface px-3.5 py-2 transition">{{ p[1] }}</span></label>
         {% endfor %}
+        <label class="chip for-at"><input type="checkbox" name="at_on" value="1" class="sr-only" {% if f.at_time|length > 0 %}checked{% endif %}><span class="block rounded-full border border-line bg-surface px-3.5 py-2 transition">At a set time</span></label>
+        <input type="time" name="at_time" value="{% if f.at_time|length > 0 %}{{ f.at_time }}{% else %}17:00{% endif %}" step="300" aria-label="Time" class="for-at-time rounded-full border border-line bg-surface px-3.5 py-2">
       </div>
-      <div class="for-custom mt-3 flex items-center gap-2 text-sm font-semibold">
-        <span>Every</span>
-        <input type="number" name="interval" value="{{ f.interval }}" min="1" max="99" inputmode="numeric" aria-label="How many" class="w-16 rounded-xl border border-line bg-surface px-3 py-2 text-center">
-        <select name="unit" aria-label="Unit" class="rounded-xl border border-line bg-surface px-3 py-2">
-          {% for u in [("day", "days"), ("week", "weeks"), ("month", "months")] %}<option value="{{ u[0] }}" {% if f.unit == u[0] %}selected{% endif %}>{{ u[1] }}</option>{% endfor %}
-        </select>
-      </div>
-      <fieldset class="for-weekdays mt-3">
-        <legend class="sr-only">On these days</legend>
-        <div class="grid grid-cols-7 gap-1.5 text-sm font-bold">
-          {% for w in [("mon", "M", "Monday"), ("tue", "T", "Tuesday"), ("wed", "W", "Wednesday"), ("thu", "T", "Thursday"), ("fri", "F", "Friday"), ("sat", "S", "Saturday"), ("sun", "S", "Sunday")] %}
-          <label class="chip"><input type="checkbox" name="weekdays" value="{{ w[0] }}" class="sr-only" aria-label="{{ w[2] }}" {% if w[0] in f.weekdays %}checked{% endif %}><span class="grid aspect-square place-items-center rounded-full border border-line bg-surface transition" title="{{ w[2] }}">{{ w[1] }}</span></label>
-          {% endfor %}
-        </div>
-      </fieldset>
-      <label class="mt-3 flex items-center justify-between rounded-2xl border border-line bg-surface px-4 py-2.5 text-sm font-semibold">
-        <span>Starting</span>
-        <input type="date" name="start_on" value="{{ f.start_on }}" class="bg-transparent text-right">
-      </label>
-    </div>
+      <p class="mt-1.5 px-1 text-xs text-muted">Nothing picked: any time. A set time always reminds you then.</p>
+    </fieldset>
 
-    <div class="for-task mt-5">
-      <p class="px-1 text-xs font-bold uppercase tracking-wider text-muted">Due</p>
-      <div class="mt-2 flex flex-wrap gap-2 text-sm font-semibold">
-        {% for q in [("", "No date"), ("0", "Today"), ("1", "Tomorrow"), ("7", "In a week")] %}
-        <label class="chip"><input type="radio" name="due_in" value="{{ q[0] }}" class="sr-only" {% if loop.first and (f.due_on|length == 0) %}checked{% endif %}><span class="block rounded-full border border-line bg-surface px-3.5 py-2 transition">{{ q[1] }}</span></label>
-        {% endfor %}
-        <input type="date" name="due_on" value="{{ f.due_on }}" aria-label="Pick a date" class="rounded-full border border-line bg-surface px-3.5 py-2">
-      </div>
-    </div>
+    <p class="plan mt-5 flex items-start gap-2 rounded-2xl bg-sunken px-4 py-3 text-sm font-semibold" aria-live="polite">
+      {{ icon("bell", class="mt-0.5 size-4 shrink-0 text-muted") }}
+      <span hx-post="/cards/describe" hx-trigger="change from:closest form, input from:closest form delay:400ms" hx-include="closest form" hx-swap="innerHTML">{{ f.sentence }}</span>
+    </p>
+
     {# Subtasks (tasks only): real rows. Enter adds the next, Backspace on an empty row removes it,
        Alt+↑/↓ or the handle reorders, pasting several lines makes several rows. js/app.js #}
-    <div class="for-task mt-5" data-steps>
+    <div class="for-once mt-5" data-steps>
       <input type="hidden" name="sub_editor" value="1">
       <p class="px-1 text-xs font-bold uppercase tracking-wider text-muted" id="steps-label-{{ f.mode }}">Subtasks</p>
       <ul class="mt-2 space-y-1.5" data-step-list aria-labelledby="steps-label-{{ f.mode }}">
@@ -343,31 +357,30 @@
       <template data-step-template>{{ step_row("", "", false) }}</template>
     </div>
 
+    <fieldset class="mt-5">
+      <legend class="px-1 text-xs font-bold uppercase tracking-wider text-muted">Effort · points</legend>
+      <div class="mt-2 grid grid-cols-5 gap-2">
+        {% for d in [(1, "Trivial"), (2, "Easy"), (3, "Medium"), (4, "Hard"), (5, "Epic")] %}
+        <label class="diff d-{{ d[0] }}"><input type="radio" name="difficulty" value="{{ d[0] }}" class="sr-only" {% if d[0] == f.difficulty %}checked{% endif %}><span class="flex flex-col items-center rounded-2xl border border-line bg-surface py-2 transition"><span class="text-lg font-extrabold leading-tight">{{ d[0] }}</span><span class="text-[0.65rem] font-semibold">{{ d[1] }}</span></span></label>
+        {% endfor %}
+      </div>
+    </fieldset>
+
     {% if f.can_share %}
     {{ share_toggle(checked=f.shared, note="Anyone can tick it off. Points go to whoever does.") }}
     {% else %}
     {{ share_toggle(checked=f.shared, disabled=true, note=f.share_note) }}
     {% endif %}
 
-    <details class="group mt-3" {% if f.mode == "edit" %}open{% endif %}>
-      <summary class="flex cursor-pointer list-none items-center gap-2 px-1 py-2 text-sm font-semibold text-muted">{{ icon("sliders", class="size-4") }}Advanced{{ icon("chevron-down", class="size-4 transition-transform group-open:rotate-180") }}</summary>
-      <label class="for-daily mt-1 flex items-center justify-between gap-4 rounded-2xl border border-line bg-surface px-4 py-2.5">
-        <span><span class="block text-sm font-semibold"><span class="for-routine">Times a day</span><span class="for-habit">Daily goal</span></span><span class="block text-xs text-muted"><span class="for-routine">Teeth twice a day? Make it 2. Blank = once.</span><span class="for-habit">What makes a good day, e.g. 8 glasses. Blank = no goal.</span></span></span>
-        <input type="number" name="per_day" value="{{ f.per_day }}" min="1" max="50" inputmode="numeric" placeholder="—" aria-label="Times a day, or daily goal" class="w-16 rounded-xl border border-line bg-bg px-3 py-2 text-center">
+    <details class="group mt-3">
+      <summary class="flex cursor-pointer list-none items-center gap-2 px-1 py-2 text-sm font-semibold text-muted">{{ icon("sliders", class="size-4") }}More{{ icon("chevron-down", class="size-4 transition-transform group-open:rotate-180") }}</summary>
+      <label class="for-repeating mt-1 flex items-center justify-between rounded-2xl border border-line bg-surface px-4 py-2.5 text-sm font-semibold">
+        <span>Starting</span>
+        <input type="date" name="start_on" value="{{ f.start_on }}" class="bg-transparent text-right">
       </label>
-      <fieldset class="for-daily mt-2 rounded-2xl border border-line bg-surface px-4 py-2.5">
-        <legend class="sr-only">When in the day</legend>
-        <span class="block text-sm font-semibold">When</span>
-        <div class="mt-2 grid grid-cols-3 gap-2 text-sm font-semibold">
-          {% for p in [("morning", "Morning"), ("day", "Daytime"), ("evening", "Evening")] %}
-          <label class="chip"><input type="checkbox" name="parts" value="{{ p[0] }}" class="sr-only" {% if p[0] in f.parts %}checked{% endif %}><span class="block rounded-full border border-line bg-bg px-2 py-2 text-center transition">{{ p[1] }}</span></label>
-          {% endfor %}
-        </div>
-        <span class="mt-1.5 block text-xs text-muted">None = any time. Only used to remind you at the right moment, a few times a day at most.</span>
-      </fieldset>
-      <label class="for-habit mt-2 flex items-center justify-between gap-4 rounded-2xl border border-line bg-surface px-4 py-2.5">
-        <span><span class="block text-sm font-semibold">Daily cap</span><span class="block text-xs text-muted">Stop counting after this many. Blank = no cap.</span></span>
-        <input type="number" name="daily_cap" value="{{ f.daily_cap }}" min="1" max="50" inputmode="numeric" placeholder="—" aria-label="Daily cap" class="w-16 rounded-xl border border-line bg-bg px-3 py-2 text-center">
+      <label class="for-count mt-1 flex items-center justify-between gap-4 rounded-2xl border border-line bg-surface px-4 py-2.5">
+        <span><span class="block text-sm font-semibold">Stop counting after</span><span class="block text-xs text-muted">A limit per day. Blank = no limit.</span></span>
+        <input type="number" name="daily_cap" value="{{ f.daily_cap }}" min="1" max="50" inputmode="numeric" placeholder="—" aria-label="Stop counting after" class="w-16 rounded-xl border border-line bg-bg px-3 py-2 text-center">
       </label>
       <textarea name="notes" rows="2" maxlength="1000" placeholder="Notes — why this matters, what counts" aria-label="Notes" class="mt-2 w-full rounded-2xl border border-line bg-surface px-4 py-3 text-sm placeholder:text-muted focus:outline-none">{{ f.notes }}</textarea>
     </details>

@@ -1,6 +1,7 @@
 //! Pure rules: no database, no HTTP. Everything here is unit- and property-tested.
 
 pub mod day;
+pub mod plan;
 pub mod recurrence;
 pub mod smart;
 pub mod stats;

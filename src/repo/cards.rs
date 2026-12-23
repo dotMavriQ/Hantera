@@ -24,10 +24,14 @@ pub struct Card {
     pub start_on: Option<Day>,
     pub due_on: Option<Day>,
     pub daily_cap: Option<i64>,
-    /// Routines: times a day (none = once). Habits: the daily goal (none = no goal).
+    /// Routines: times a day (none = once).
     pub per_day: Option<i64>,
     /// Roughly when in the day: "morning", "day", "evening", comma-separated. None = any time.
     pub parts: Option<String>,
+    /// The last day it was done (by anyone it counts for).
+    pub last_done_on: Option<Day>,
+    /// A set time for its reminder, minutes after midnight.
+    pub at_time: Option<i64>,
     pub emoji: Option<String>,
     pub emoji_hue: Option<i64>,
     pub position: i64,
@@ -64,14 +68,59 @@ impl Card {
             .map_or_else(|| self.created_at.date_naive(), |d| d.0)
     }
 
+    /// Is it due on `day`? For a rolling routine ("every 2 days after the last time") this
+    /// asks about today and later only: past days need the whole history, see
+    /// [`Card::due_days_given`].
     #[must_use]
     pub fn is_due_on(&self, day: NaiveDate) -> bool {
-        self.rule().is_due(self.anchor(), day)
+        let rule = self.rule();
+        if rule.is_rolling() {
+            return match self.last_done_on.map(|d| d.0) {
+                // Done today: it was due today.
+                Some(l) if l >= day => true,
+                last => rule.rolling_due(self.anchor(), day, last),
+            };
+        }
+        rule.is_due(self.anchor(), day)
     }
 
     #[must_use]
     pub fn next_due_after(&self, day: NaiveDate) -> Option<NaiveDate> {
-        self.rule().next_due(self.anchor(), day)
+        let rule = self.rule();
+        if rule.is_rolling() {
+            let every = i64::from(rule.every.max(1));
+            let next = self.last_done_on.map_or(day + chrono::Duration::days(1), |l| l.0 + chrono::Duration::days(every));
+            return Some(next.max(day + chrono::Duration::days(1)));
+        }
+        rule.next_due(self.anchor(), day)
+    }
+
+    /// What this card will do, for [`crate::domain::plan`].
+    #[must_use]
+    pub fn plan(&self, reminders: bool) -> crate::domain::plan::Plan {
+        crate::domain::plan::Plan {
+            kind: self.kind(),
+            rule: (self.kind() == Kind::Routine).then(|| self.rule()),
+            start: self.anchor(),
+            per_day: self.times_a_day(),
+            parts: crate::domain::smart::parse_parts(self.parts.as_deref()),
+            at: self.at_time.and_then(|m| i32::try_from(m).ok()),
+            due_on: self.due_on.map(|d| d.0),
+            cap: self.daily_cap,
+            reminders,
+        }
+    }
+
+    /// The days a routine was due between `from` and `to`, given every day it was done.
+    /// Calendar rules ignore `done`; rolling ones count from it.
+    #[must_use]
+    pub fn due_days_given(&self, done: &[NaiveDate], from: NaiveDate, to: NaiveDate) -> Vec<NaiveDate> {
+        let rule = self.rule();
+        if rule.is_rolling() {
+            rule.rolling_due_days(self.anchor(), done, from, to)
+        } else {
+            rule.due_days(self.anchor(), from, to).collect()
+        }
     }
 
     #[must_use]
@@ -85,11 +134,6 @@ impl Card {
         if self.kind() == Kind::Routine { self.per_day.unwrap_or(1).max(1) } else { 1 }
     }
 
-    /// A habit's daily goal, if it has one. Unlike the cap, it's something to reach.
-    #[must_use]
-    pub fn goal(&self) -> Option<i64> {
-        (self.kind() == Kind::Habit).then_some(self.per_day).flatten()
-    }
 
     /// Does a check by `user_id` count on this card for `viewer`? A shared card counts
     /// anyone's; a personal one only its owner's.
@@ -126,12 +170,27 @@ pub struct CardForm {
     pub due_on: Option<String>,
     #[serde(default)]
     pub daily_cap: Option<String>,
-    /// Routines: times a day. Habits: the daily goal.
+    /// Routines: times a day.
     #[serde(default)]
     pub per_day: Option<String>,
     /// Morning / day / evening, any of them; none = any time.
     #[serde(default)]
     pub parts: Vec<String>,
+    /// The card sheet's one question: how often? `once`, `daily`, `days`, `every`, `count`.
+    /// Decides the kind. Absent (older clients, tests): `kind` decides, as before.
+    #[serde(default)]
+    pub often: Option<String>,
+    /// "On certain days": every week (1) or every other week (2).
+    #[serde(default)]
+    pub days_every: Option<String>,
+    /// "Every N days": counted from the last time it was done.
+    #[serde(default)]
+    pub after: Option<String>,
+    /// "At a set time": ticked, and the time ("17:00").
+    #[serde(default)]
+    pub at_on: Option<String>,
+    #[serde(default)]
+    pub at_time: Option<String>,
     #[serde(default)]
     pub emoji: Option<String>,
     #[serde(default)]
@@ -157,6 +216,7 @@ pub struct Fields {
     pub daily_cap: Option<i64>,
     pub per_day: Option<i64>,
     pub parts: Option<String>,
+    pub at_time: Option<i64>,
     pub emoji: Option<String>,
     pub emoji_hue: Option<i64>,
 }
@@ -167,7 +227,57 @@ fn date(s: Option<&str>) -> Option<Day> {
         .map(Day)
 }
 
+impl Fields {
+    /// What a card saved with these fields would do.
+    #[must_use]
+    pub fn plan(&self, kind: Kind, today: NaiveDate, reminders: bool) -> crate::domain::plan::Plan {
+        crate::domain::plan::Plan {
+            kind,
+            rule: self.recurrence.as_deref().map(|r| Recurrence::parse(Some(r))),
+            start: self.start_on.map_or(today, |d| d.0),
+            per_day: self.per_day.unwrap_or(1),
+            parts: crate::domain::smart::parse_parts(self.parts.as_deref()),
+            at: self.at_time.and_then(|m| i32::try_from(m).ok()),
+            due_on: self.due_on.map(|d| d.0),
+            cap: self.daily_cap,
+            reminders,
+        }
+    }
+}
+
 impl CardForm {
+    /// The kind the answer to "How often?" makes, or `fallback` when there's no answer.
+    #[must_use]
+    pub fn kind_or(&self, fallback: Kind) -> Kind {
+        match self.often.as_deref() {
+            Some("once") => Kind::Task,
+            Some("count") => Kind::Habit,
+            Some("daily" | "days" | "every") => Kind::Routine,
+            _ => fallback,
+        }
+    }
+
+    /// The "Repeats" controls the answer to "How often?" stands for.
+    fn repeat(&self) -> (&str, Option<&str>, Option<&str>, bool) {
+        let interval = self.interval.as_deref();
+        let unit = self.unit.as_deref();
+        match self.often.as_deref() {
+            Some("daily") => ("daily", None, None, false),
+            Some("days") if self.days_every.as_deref() == Some("2") => ("biweekly", None, None, false),
+            Some("days") => ("weekly", None, None, false),
+            Some("every") => ("custom", interval, unit, self.after.is_some()),
+            _ => (self.repeat.as_deref().unwrap_or("daily"), interval, unit, self.after.is_some()),
+        }
+    }
+
+    /// "17:00" → 1020, when "At a set time" is ticked.
+    fn at(&self) -> Option<i64> {
+        self.at_on.as_ref()?;
+        let (h, m) = self.at_time.as_deref()?.trim().split_once(':')?;
+        let (h, m): (i64, i64) = (h.parse().ok()?, m.parse().ok()?);
+        ((0..24).contains(&h) && (0..60).contains(&m)).then_some(h * 60 + m)
+    }
+
     /// # Errors
     /// When the title is empty.
     pub fn fields(&self, kind: Kind, today: impl Into<Day>) -> AppResult<Fields> {
@@ -176,13 +286,8 @@ impl CardForm {
             .ok_or_else(|| AppError::invalid("A card needs a title."))?;
         let (recurrence, start_on) = if kind == Kind::Routine {
             let start = date(self.start_on.as_deref()).unwrap_or(today);
-            let rule = Recurrence::from_form(
-                self.repeat.as_deref().unwrap_or("daily"),
-                self.interval.as_deref(),
-                self.unit.as_deref(),
-                &self.weekdays,
-                start.0,
-            );
+            let (repeat, interval, unit, after) = self.repeat();
+            let rule = Recurrence::from_form(repeat, interval, unit, &self.weekdays, start.0, after);
             (Some(rule.to_json()), Some(start))
         } else {
             (None, None)
@@ -212,26 +317,27 @@ impl CardForm {
             } else {
                 None
             },
-            per_day: match kind {
-                Kind::Task => None,
-                _ => {
-                    let n = self
-                        .per_day
-                        .as_deref()
-                        .and_then(|n| n.trim().parse::<i64>().ok())
-                        .filter(|n| (1..=50).contains(n));
-                    match kind {
-                        // Once a day is the default: store nothing for it.
-                        Kind::Routine => n.filter(|n| *n > 1),
-                        // A goal above the cap could never be reached.
-                        _ => n.map(|n| self.cap().map_or(n, |cap| n.min(cap))),
-                    }
-                }
-            },
-            parts: if kind == Kind::Task {
-                None
+            // Times a day: routines only (habits just count). Once a day is the default.
+            per_day: if kind == Kind::Routine && matches!(self.often.as_deref(), None | Some("daily")) {
+                self.per_day
+                    .as_deref()
+                    .and_then(|n| n.trim().parse::<i64>().ok())
+                    .filter(|n| (2..=50).contains(n))
             } else {
+                None
+            },
+            // A set time: for something done once that day (a routine once a day, a task
+            // with a date). It replaces the parts of the day.
+            at_time: match kind {
+                Kind::Routine if self.per_day.as_deref().and_then(|n| n.trim().parse::<i64>().ok()).unwrap_or(1) <= 1
+                    || !matches!(self.often.as_deref(), None | Some("daily")) => self.at(),
+                Kind::Task if date(self.due_on.as_deref()).is_some() => self.at(),
+                _ => None,
+            },
+            parts: if kind == Kind::Routine && self.at().is_none() {
                 crate::domain::smart::store_parts(&self.parts)
+            } else {
+                None
             },
             emoji_hue: if emoji.is_some() {
                 text::hue(self.emoji_hue.as_deref())
@@ -240,13 +346,6 @@ impl CardForm {
             },
             emoji,
         })
-    }
-
-    fn cap(&self) -> Option<i64> {
-        self.daily_cap
-            .as_deref()
-            .and_then(|n| n.trim().parse::<i64>().ok())
-            .filter(|n| (1..=50).contains(n))
     }
 
     /// The editor's rows, in order: (existing id, title).
@@ -268,7 +367,7 @@ impl CardForm {
 /// # Errors
 /// On a database error.
 pub async fn visible_to(user_id: i64) -> AppResult<Vec<Card>> {
-    Ok(db::query!("SELECT id, user_id, kind, title, notes, difficulty, shared, recurrence, start_on, due_on, daily_cap, per_day, parts, emoji, emoji_hue, position, archived_at, created_at FROM cards WHERE deleted_at IS NULL AND archived_at IS NULL AND (user_id = {user_id} OR shared = 1) ORDER BY position, id").select_as().await?)
+    Ok(db::query!("SELECT id, user_id, kind, title, notes, difficulty, shared, recurrence, start_on, due_on, daily_cap, per_day, parts, last_done_on, at_time, emoji, emoji_hue, position, archived_at, created_at FROM cards WHERE deleted_at IS NULL AND archived_at IS NULL AND (user_id = {user_id} OR shared = 1) ORDER BY position, id").select_as().await?)
 }
 
 /// Every card `user_id` can see, archived ones too (their history still counts).
@@ -276,13 +375,13 @@ pub async fn visible_to(user_id: i64) -> AppResult<Vec<Card>> {
 /// # Errors
 /// On a database error.
 pub async fn history_for(user_id: i64) -> AppResult<Vec<Card>> {
-    Ok(db::query!("SELECT id, user_id, kind, title, notes, difficulty, shared, recurrence, start_on, due_on, daily_cap, per_day, parts, emoji, emoji_hue, position, archived_at, created_at FROM cards WHERE deleted_at IS NULL AND (user_id = {user_id} OR shared = 1) ORDER BY position, id").select_as().await?)
+    Ok(db::query!("SELECT id, user_id, kind, title, notes, difficulty, shared, recurrence, start_on, due_on, daily_cap, per_day, parts, last_done_on, at_time, emoji, emoji_hue, position, archived_at, created_at FROM cards WHERE deleted_at IS NULL AND (user_id = {user_id} OR shared = 1) ORDER BY position, id").select_as().await?)
 }
 
 /// # Errors
 /// On a database error.
 pub async fn archived_for(user_id: i64) -> AppResult<Vec<Card>> {
-    Ok(db::query!("SELECT id, user_id, kind, title, notes, difficulty, shared, recurrence, start_on, due_on, daily_cap, per_day, parts, emoji, emoji_hue, position, archived_at, created_at FROM cards WHERE deleted_at IS NULL AND archived_at IS NOT NULL AND (user_id = {user_id} OR shared = 1) ORDER BY archived_at DESC").select_as().await?)
+    Ok(db::query!("SELECT id, user_id, kind, title, notes, difficulty, shared, recurrence, start_on, due_on, daily_cap, per_day, parts, last_done_on, at_time, emoji, emoji_hue, position, archived_at, created_at FROM cards WHERE deleted_at IS NULL AND archived_at IS NOT NULL AND (user_id = {user_id} OR shared = 1) ORDER BY archived_at DESC").select_as().await?)
 }
 
 /// One card, if `user_id` may see it. Someone else's private card is simply not found.
@@ -290,7 +389,7 @@ pub async fn archived_for(user_id: i64) -> AppResult<Vec<Card>> {
 /// # Errors
 /// `NotFound` otherwise.
 pub async fn find_visible(id: i64, user_id: i64) -> AppResult<Card> {
-    db::query!("SELECT id, user_id, kind, title, notes, difficulty, shared, recurrence, start_on, due_on, daily_cap, per_day, parts, emoji, emoji_hue, position, archived_at, created_at FROM cards WHERE id = {id} AND deleted_at IS NULL AND (user_id = {user_id} OR shared = 1)").select_one_as().await?
+    db::query!("SELECT id, user_id, kind, title, notes, difficulty, shared, recurrence, start_on, due_on, daily_cap, per_day, parts, last_done_on, at_time, emoji, emoji_hue, position, archived_at, created_at FROM cards WHERE id = {id} AND deleted_at IS NULL AND (user_id = {user_id} OR shared = 1)").select_one_as().await?
     .ok_or_else(|| AppError::NotFound.into())
 }
 
@@ -298,7 +397,7 @@ pub async fn find_visible(id: i64, user_id: i64) -> AppResult<Card> {
 /// On a database error.
 pub async fn find(tx: &mut db::Transaction<'_>, id: i64) -> AppResult<Option<Card>> {
     Ok(
-        db::query!(tx, "SELECT id, user_id, kind, title, notes, difficulty, shared, recurrence, start_on, due_on, daily_cap, per_day, parts, emoji, emoji_hue, position, archived_at, created_at FROM cards WHERE id = {id} AND deleted_at IS NULL").select_one_as().await?,
+        db::query!(tx, "SELECT id, user_id, kind, title, notes, difficulty, shared, recurrence, start_on, due_on, daily_cap, per_day, parts, last_done_on, at_time, emoji, emoji_hue, position, archived_at, created_at FROM cards WHERE id = {id} AND deleted_at IS NULL").select_one_as().await?,
     )
 }
 
@@ -314,7 +413,7 @@ pub async fn create(
 ) -> AppResult<Card> {
     let mut tx = crate::support::begin_write().await?;
     let position: i64 = db::query!(&mut tx, "SELECT COALESCE(MAX(position), -1) + 1 FROM cards").select_one_as().await.and_then(|row| row.ok_or_else(|| crate::support::AppError::NotFound.into()))?;
-    let id: i64 = { let b1 = kind.as_str(); db::query!(&mut tx, "INSERT INTO cards (user_id, kind, title, notes, difficulty, shared, recurrence, start_on, due_on, daily_cap, per_day, parts, emoji, emoji_hue, position, created_at, updated_at) VALUES ({user_id},{b1},{f.title},{f.notes},{f.difficulty},{shared},{f.recurrence},{f.start_on},{f.due_on},{f.daily_cap},{f.per_day},{f.parts},{f.emoji},{f.emoji_hue},{position},{now},{now}) RETURNING id").insert_returning_as().await.and_then(|row| row.ok_or_else(|| crate::support::AppError::NotFound.into())) }?;
+    let id: i64 = { let b1 = kind.as_str(); db::query!(&mut tx, "INSERT INTO cards (user_id, kind, title, notes, difficulty, shared, recurrence, start_on, due_on, daily_cap, per_day, parts, at_time, emoji, emoji_hue, position, created_at, updated_at) VALUES ({user_id},{b1},{f.title},{f.notes},{f.difficulty},{shared},{f.recurrence},{f.start_on},{f.due_on},{f.daily_cap},{f.per_day},{f.parts},{f.at_time},{f.emoji},{f.emoji_hue},{position},{now},{now}) RETURNING id").insert_returning_as().await.and_then(|row| row.ok_or_else(|| crate::support::AppError::NotFound.into())) }?;
     if kind == Kind::Task {
         if let Some(rows) = subtasks {
             sync_subtasks(&mut tx, id, rows, now).await?;
@@ -332,13 +431,17 @@ pub async fn create(
 /// On a database error.
 pub async fn update(
     card: &Card,
+    kind: Kind,
     shared: Option<bool>,
     f: &Fields,
     subtasks: Option<Vec<(Option<i64>, String)>>,
     now: At,
 ) -> AppResult<()> {
+    // The caller decides; a task never changes kind (its subtasks and date would be lost).
+    let kind = if card.kind() == Kind::Task || kind == Kind::Task { card.kind() } else { kind };
     let mut tx = crate::support::begin_write().await?;
-    db::query!(&mut tx, "UPDATE cards SET title = {f.title}, notes = {f.notes}, difficulty = {f.difficulty}, shared = COALESCE({shared}, shared), recurrence = {f.recurrence}, start_on = {f.start_on}, due_on = {f.due_on}, daily_cap = {f.daily_cap}, per_day = {f.per_day}, parts = {f.parts}, emoji = {f.emoji}, emoji_hue = {f.emoji_hue}, updated_at = {now} WHERE id = {card.id}").update().await?;
+    let k = kind.as_str();
+    db::query!(&mut tx, "UPDATE cards SET kind = {k}, title = {f.title}, notes = {f.notes}, difficulty = {f.difficulty}, shared = COALESCE({shared}, shared), recurrence = {f.recurrence}, start_on = {f.start_on}, due_on = {f.due_on}, daily_cap = {f.daily_cap}, per_day = {f.per_day}, parts = {f.parts}, at_time = {f.at_time}, emoji = {f.emoji}, emoji_hue = {f.emoji_hue}, updated_at = {now} WHERE id = {card.id}").update().await?;
     if card.kind() == Kind::Task {
         if let Some(rows) = subtasks {
             sync_subtasks(&mut tx, card.id, rows, now).await?;
@@ -611,6 +714,7 @@ pub async fn check(
     for _ in 0..times {
         db::query!(&mut tx, "INSERT INTO taps (card_id, user_id, day, points, at) VALUES ({card.id},{viewer},{day},{per_tap},{now})").insert().await?;
     }
+    db::query!(&mut tx, "UPDATE cards SET last_done_on = (SELECT MAX(day) FROM completions WHERE card_id = {card.id}) WHERE id = {card.id}").update().await?;
     tx.commit().await?;
     Ok(Checked::Earned(points))
 }
@@ -641,6 +745,7 @@ pub async fn undo(
         db::query!(&mut tx, "DELETE FROM completions WHERE id = {id}").delete().await?;
     }
     db::query!(&mut tx, "DELETE FROM taps WHERE id = (SELECT id FROM taps WHERE card_id = {card_id} AND user_id = {user_id} AND day = {day} ORDER BY at DESC, id DESC LIMIT 1)").delete().await?;
+    db::query!(&mut tx, "UPDATE cards SET last_done_on = (SELECT MAX(day) FROM completions WHERE card_id = {card_id}) WHERE id = {card_id}").update().await?;
     tx.commit().await?;
     Ok(true)
 }
@@ -705,7 +810,7 @@ pub async fn retire_finished(
             continue;
         }
         let mut tx = crate::support::begin_write().await?;
-        let Some(card): Option<Card> = db::query!(&mut tx, "SELECT id, user_id, kind, title, notes, difficulty, shared, recurrence, start_on, due_on, daily_cap, per_day, parts, emoji, emoji_hue, position, archived_at, created_at FROM cards WHERE id = {card_id}").select_one_as().await?
+        let Some(card): Option<Card> = db::query!(&mut tx, "SELECT id, user_id, kind, title, notes, difficulty, shared, recurrence, start_on, due_on, daily_cap, per_day, parts, last_done_on, at_time, emoji, emoji_hue, position, archived_at, created_at FROM cards WHERE id = {card_id}").select_one_as().await?
         else {
             continue;
         };

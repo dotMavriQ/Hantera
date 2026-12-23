@@ -41,6 +41,32 @@ struct PhotoSheet {
     max_mb: usize,
 }
 
+impl super::View for YouSheet {
+    const VIEW: &'static str = "team._you_sheet";
+}
+
+#[derive(serde::Serialize)]
+struct YouSheet {
+    me: Member,
+    csrf: String,
+    reminders: &'static str,
+}
+
+/// Tapping your own face: who you are, your photo, settings, signing out.
+pub async fn you_sheet(me: Me) -> AppResult<Response> {
+    let prefs = crate::repo::push::prefs(me.user.id).await?;
+    render(&YouSheet {
+        me: Member::from(&me.user),
+        csrf: me.session.csrf_token.clone(),
+        reminders: match prefs.nudges.as_str() {
+            "off" => "Off",
+            "normal" => "Normal",
+            "firm" => "Firm",
+            _ => "Gentle",
+        },
+    })
+}
+
 pub async fn photo_sheet(me: Me) -> AppResult<Response> {
     render(&PhotoSheet {
         me: Member::from(&me.user),
@@ -521,7 +547,7 @@ pub async fn export_json(state: AppState, me: Me) -> AppResult<Response> {
         "SELECT COALESCE(json_group_array(json_object('id', c.id, 'owner', u.name, 'kind', c.kind, 'title', c.title, \
          'notes', c.notes, 'difficulty', c.difficulty, 'shared', json(CASE c.shared WHEN 1 THEN 'true' ELSE 'false' END), \
          'recurrence', json(c.recurrence), 'start_on', c.start_on, 'due_on', c.due_on, 'daily_cap', c.daily_cap, \
-         'per_day', c.per_day, 'parts', c.parts, \
+         'per_day', c.per_day, 'parts', c.parts, 'at_time', c.at_time, \
          'emoji', c.emoji, 'emoji_hue', c.emoji_hue, 'archived_at', c.archived_at, 'created_at', c.created_at, \
          'subtasks', (SELECT json_group_array(json_object('title', s.title, 'done', s.done)) FROM subtasks s WHERE s.card_id = c.id))), '[]') \
          FROM cards c JOIN users u ON u.id = c.user_id WHERE c.deleted_at IS NULL AND (c.user_id = {id} OR c.shared = 1)"

@@ -14,6 +14,7 @@ pub fn routes(route: &mut Router) {
     // Cards
     route.get("/cards", cards::index);
     route.post("/cards", cards::create);
+    route.post("/cards/describe", cards::describe);
     route.post("/cards/sort", cards::sort);
     route.post("/cards/order", cards::order);
     route.post("/cards/{id}", cards::update);
@@ -42,6 +43,7 @@ pub fn routes(route: &mut Router) {
 
     // You
     route.get("/avatars/{pid}", account::avatar);
+    route.get("/me", account::you_sheet);
     route.get("/me/photo", account::photo_sheet);
     route.post("/me/photo", account::upload_photo);
     route.post("/me/photo/remove", account::remove_photo);

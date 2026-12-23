@@ -141,3 +141,35 @@ test("the service worker installs and the offline page is cached", async ({ page
   });
   expect(ok).toBe(true);
 });
+
+test("the card sheet asks how often and says back what will happen", async ({ page }) => {
+  const w = watchErrors(page);
+  await page.goto("/");
+  await page.locator("[data-open-sheet]").first().click();
+  const sheet = page.locator("dialog#new-card");
+  await expect(sheet).toBeVisible();
+  const sentence = sheet.locator("p.plan span[hx-post]");
+  await sheet.getByPlaceholder("What needs doing?").fill("Meds");
+  // Certain days: Thursday and Sunday, at five.
+  await sheet.getByText("Certain days", { exact: true }).click();
+  for (const day of ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]) {
+    const box = sheet.getByLabel(day, { exact: true });
+    if (await box.isChecked()) await box.locator("xpath=..").click();
+  }
+  await sheet.getByLabel("Thursday", { exact: true }).locator("xpath=..").click();
+  await sheet.getByLabel("Sunday", { exact: true }).locator("xpath=..").click();
+  await sheet.getByText("At a set time", { exact: true }).click();
+  await sheet.getByLabel("Time", { exact: true }).fill("17:00");
+  await expect(sentence).toHaveText("Thursdays and Sundays · reminder at 17:00");
+  // Morning/Afternoon/Evening step aside for a set time.
+  await expect(sheet.getByText("Morning", { exact: true })).toBeHidden();
+  // Just count it: no schedule, no When.
+  await sheet.getByText("Just count it", { exact: true }).click();
+  await expect(sheet.getByText("When", { exact: true })).toBeHidden();
+  await expect(sentence).toHaveText("Counted whenever it happens · never reminds you");
+  // Every few days, from the last time.
+  await sheet.getByText("Every few days", { exact: true }).click();
+  await expect(sheet.getByText("Count from the last time")).toBeVisible();
+  await expect(sentence).toContainText("after the last time");
+  await w.none();
+});

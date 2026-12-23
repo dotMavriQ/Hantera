@@ -70,6 +70,12 @@
     if (e.target.name === "due_on") form.querySelectorAll("[name=due_in]").forEach((r) => (r.checked = false));
   });
 
+  // Several times a day can't share one set time: the sheet hides it (app.css, data-many).
+  const many = (form) => form.toggleAttribute("data-many", Number(form.querySelector("[name=per_day]")?.value) > 1);
+  document.addEventListener("input", (e) => { if (e.target.name === "per_day") many(e.target.closest(".card-form")); });
+  document.addEventListener("htmx:load", (e) => e.detail.elt.querySelectorAll?.(".card-form").forEach(many));
+  document.querySelectorAll(".card-form").forEach(many);
+
   // ── "Are you sure?" in Hantera's own dialog, not the browser's ─────────
   // A native confirm() blocks the page and looks like a phishing prompt in an installed app.
   const ask = (text) => new Promise((resolve) => {

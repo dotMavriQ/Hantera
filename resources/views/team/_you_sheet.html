@@ -1,0 +1,25 @@
+{% import "macros.ui" as ui %}
+{# Loaded into dialog#photo-sheet when you tap your own circle on Today. #}
+<div class="max-h-[92dvh] overflow-y-auto overscroll-contain rounded-t-3xl bg-bg px-4 pt-2 shadow-sheet safe-b sm:rounded-3xl">
+  {{ ui.sheet_grip() }}
+  <div class="flex items-center justify-between">
+    <span class="size-10" aria-hidden="true"></span>
+    <button type="button" data-close-dialog class="grid size-10 place-items-center rounded-full text-muted active:bg-sunken" aria-label="Close">{{ ui.icon("x") }}</button>
+  </div>
+  <div class="flex flex-col items-center">
+    <button type="button" class="relative grid size-24 place-items-center overflow-hidden rounded-full bg-{{ me.color }} text-4xl font-extrabold text-bg ring-4 ring-line transition active:scale-95" hx-get="/me/photo" hx-target="#photo-sheet" hx-swap="innerHTML" aria-label="Change your photo">
+      {% if me.avatar is not none %}{% set src = me.avatar %}<img src="{{ src }}" alt="" class="size-full object-cover">{% else %}{{ me.initial }}{% endif %}
+    </button>
+    <h2 class="mt-3 text-xl font-extrabold">{{ me.name }}</h2>
+    <button type="button" class="mt-1 text-sm font-semibold text-muted" hx-get="/me/photo" hx-target="#photo-sheet" hx-swap="innerHTML">Change photo</button>
+  </div>
+  <nav class="mt-5 divide-y divide-line rounded-card bg-surface shadow-card" aria-label="You">
+    <a href="/settings#reminders" class="flex items-center gap-3 px-4 py-3.5 font-semibold active:bg-sunken">{{ ui.icon("bell", class="size-5 text-muted") }}<span class="flex-1">Reminders</span><span class="text-sm text-muted">{{ reminders }}</span>{{ ui.icon("chevron-right", class="size-4 text-muted") }}</a>
+    <a href="/settings" class="flex items-center gap-3 px-4 py-3.5 font-semibold active:bg-sunken">{{ ui.icon("settings", class="size-5 text-muted") }}<span class="flex-1">Settings</span>{{ ui.icon("chevron-right", class="size-4 text-muted") }}</a>
+    <a href="/team" class="flex items-center gap-3 px-4 py-3.5 font-semibold active:bg-sunken">{{ ui.icon("users", class="size-5 text-muted") }}<span class="flex-1">Team</span>{{ ui.icon("chevron-right", class="size-4 text-muted") }}</a>
+  </nav>
+  <form method="post" action="/logout" class="mb-2 mt-3" hx-boost="false">
+    {{ ui.csrf(csrf) }}
+    <button class="flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-sm font-bold text-muted active:bg-sunken">{{ ui.icon("log-out", class="size-4") }}Sign out</button>
+  </form>
+</div>

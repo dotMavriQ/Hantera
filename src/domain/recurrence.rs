@@ -13,6 +13,10 @@ pub struct Recurrence {
     /// Days of the week (0 = Monday) for weekly rules. Empty means the start date's weekday.
     #[serde(default)]
     pub weekdays: Vec<u8>,
+    /// Day rules only: counted from the last time it was done, not from the start date.
+    /// "Shower every 2 days" moves along when it's done a day late.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub after: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -47,7 +51,46 @@ impl Recurrence {
             every: 1,
             unit: Unit::Day,
             weekdays: Vec::new(),
+            after: false,
         }
+    }
+
+    /// Counted from the last time it was done ("every 2 days after the last time").
+    #[must_use]
+    pub fn is_rolling(&self) -> bool {
+        self.after && self.unit == Unit::Day && self.every > 1
+    }
+
+    /// For a rolling rule: is it due on `day`, given the last day it was done *before* `day`?
+    /// Never done yet: due from the start. Otherwise due once `every` days have passed, and
+    /// still due every day after that until it's done.
+    #[must_use]
+    pub fn rolling_due(&self, start: NaiveDate, day: NaiveDate, last_before: Option<NaiveDate>) -> bool {
+        day >= start && last_before.is_none_or(|l| (day - l).num_days() >= i64::from(self.every.max(1)))
+    }
+
+    /// For a rolling rule: the days it first came due between `from` and `to`, plus the days
+    /// it was done, given every day it was done. The days after the first, while it waits,
+    /// aren't counted again, so one late shower is one miss, not three.
+    #[must_use]
+    pub fn rolling_due_days(&self, start: NaiveDate, done: &[NaiveDate], from: NaiveDate, to: NaiveDate) -> Vec<NaiveDate> {
+        let mut out = Vec::new();
+        let mut day = from.max(start);
+        while day <= to {
+            let last = done.iter().copied().filter(|d| *d < day).max();
+            let first_due = match last {
+                None => day == start.max(from),
+                Some(l) => (day - l).num_days() == i64::from(self.every.max(1)),
+            };
+            if done.contains(&day) || first_due {
+                out.push(day);
+            }
+            day = match day.succ_opt() {
+                Some(d) => d,
+                None => break,
+            };
+        }
+        out
     }
 
     /// Reads a stored rule; an unreadable one means "every day", as before.
@@ -115,6 +158,7 @@ impl Recurrence {
         let n = self.every.max(1);
         match self.unit {
             Unit::Day if n == 1 => "Every day".to_string(),
+            Unit::Day if self.after => format!("Every {n} days after the last time"),
             Unit::Day if n == 2 => "Every other day".to_string(),
             Unit::Day => format!("Every {n} days"),
             Unit::Week => {
@@ -190,6 +234,7 @@ impl Recurrence {
             interval: self.every.max(1),
             unit,
             weekdays: names,
+            after: self.after,
         }
     }
 
@@ -201,6 +246,7 @@ impl Recurrence {
         unit: Option<&str>,
         weekdays: &[String],
         start: NaiveDate,
+        after: bool,
     ) -> Self {
         let weekdays: Vec<u8> = weekdays
             .iter()
@@ -211,12 +257,14 @@ impl Recurrence {
             every,
             unit: Unit::Week,
             weekdays: weekdays.clone(),
+            after: false,
         };
         let rule = match repeat {
             "weekdays" => Self {
                 every: 1,
                 unit: Unit::Week,
                 weekdays: vec![0, 1, 2, 3, 4],
+                after: false,
             },
             "weekly" => weekly(1),
             "biweekly" => weekly(2),
@@ -224,6 +272,7 @@ impl Recurrence {
                 every: 1,
                 unit: Unit::Month,
                 weekdays: vec![],
+                after: false,
             },
             "custom" => {
                 let every = interval
@@ -236,17 +285,21 @@ impl Recurrence {
                         every,
                         unit: Unit::Month,
                         weekdays: vec![],
+                        after: false,
                     },
                     _ => Self {
                         every,
                         unit: Unit::Day,
                         weekdays: vec![],
+                        after: false,
                     },
                 }
             }
             _ => Self::daily(),
         };
-        rule.anchored(start)
+        let mut rule = rule.anchored(start);
+        rule.after = after && rule.unit == Unit::Day && rule.every > 1;
+        rule
     }
 
     fn anchored(mut self, start: NaiveDate) -> Self {
@@ -264,6 +317,7 @@ pub struct RepeatForm {
     pub interval: u32,
     pub unit: &'static str,
     pub weekdays: Vec<&'static str>,
+    pub after: bool,
 }
 
 #[must_use]
@@ -314,6 +368,7 @@ mod tests {
             every: 2,
             unit: Unit::Week,
             weekdays: vec![3],
+            after: false,
         };
         let start = d("2026-10-20");
         assert!(r.is_due(start, d("2026-10-22")));
@@ -330,6 +385,7 @@ mod tests {
             every: 3,
             unit: Unit::Day,
             weekdays: vec![],
+            after: false,
         };
         let start = d("2026-10-01");
         assert!(r.is_due(start, d("2026-10-04")));
@@ -339,6 +395,7 @@ mod tests {
             every: 1,
             unit: Unit::Month,
             weekdays: vec![],
+            after: false,
         };
         let start = d("2026-01-31");
         assert!(m.is_due(start, d("2026-02-28")));
@@ -353,7 +410,8 @@ mod tests {
             Recurrence {
                 every: 2,
                 unit: Unit::Week,
-                weekdays: vec![1]
+                weekdays: vec![1],
+                after: false,
             }
         );
         assert_eq!(Recurrence::parse(Some("garbage")), Recurrence::daily());
@@ -367,12 +425,14 @@ mod tests {
             every: 1,
             unit: Unit::Week,
             weekdays: vec![0, 1, 2, 3, 4],
+            after: false,
         };
         assert_eq!(r.label(start), "Weekdays");
         let r = Recurrence {
             every: 1,
             unit: Unit::Week,
             weekdays: vec![0, 3],
+            after: false,
         };
         assert_eq!(r.label(start), "Every Mon, Thu");
     }
@@ -383,8 +443,33 @@ mod tests {
                 every,
                 unit: [Unit::Day, Unit::Week, Unit::Month][usize::from(u)],
                 weekdays,
+                after: false,
             },
         )
+    }
+
+    #[test]
+    fn every_two_days_after_the_last_time() {
+        let r = Recurrence { every: 2, unit: Unit::Day, weekdays: vec![], after: true };
+        assert!(r.is_rolling());
+        let start = d("2026-12-01");
+        // Never done: due from the start.
+        assert!(r.rolling_due(start, d("2026-12-01"), None));
+        // Done the 10th: not the 11th, due the 12th, and still due the 13th if it waits.
+        let last = Some(d("2026-12-10"));
+        assert!(!r.rolling_due(start, d("2026-12-11"), last));
+        assert!(r.rolling_due(start, d("2026-12-12"), last));
+        assert!(r.rolling_due(start, d("2026-12-13"), last));
+        // History: done 1st, 3rd, then late on the 6th (due since the 5th). Due days are when
+        // it first came due plus the days it was done; the 5th counts once as missed.
+        let done = [d("2026-12-01"), d("2026-12-03"), d("2026-12-06")];
+        let due = r.rolling_due_days(start, &done, d("2026-12-01"), d("2026-12-09"));
+        assert_eq!(due, vec![d("2026-12-01"), d("2026-12-03"), d("2026-12-05"), d("2026-12-06"), d("2026-12-08")]);
+        assert_eq!(r.label(start), "Every 2 days after the last time");
+        // It survives saving.
+        assert_eq!(Recurrence::parse(Some(&r.to_json())), r);
+        // Older rules have no "after": they read as calendar rules.
+        assert!(!Recurrence::parse(Some(r#"{"every":2,"unit":"day","weekdays":[]}"#)).after);
     }
 
     proptest! {
@@ -421,7 +506,7 @@ mod tests {
             let r = Recurrence { weekdays: if r.unit == Unit::Week { r.on_weekdays(start) } else { r.weekdays.clone() }, ..r };
             let f = r.form(start);
             let wd: Vec<String> = f.weekdays.iter().map(|s| (*s).to_string()).collect();
-            let back = Recurrence::from_form(f.repeat, Some(&f.interval.to_string()), Some(f.unit), &wd, start);
+            let back = Recurrence::from_form(f.repeat, Some(&f.interval.to_string()), Some(f.unit), &wd, start, false);
             // A weekly rule over all seven days reads as "daily": the same days are due.
             for i in 0..120 {
                 let day = start + Duration::days(i);

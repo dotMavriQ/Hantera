@@ -73,27 +73,8 @@ struct CardsPage {
     archived: Vec<CardRow>,
 }
 
-fn row(c: &Card, team: &[crate::models::User], me: i64) -> CardRow {
-    let when: Vec<&str> = crate::domain::smart::parse_parts(c.parts.as_deref())
-        .iter()
-        .map(|p| p.label())
-        .collect();
-    let when = if when.is_empty() { String::new() } else { format!(" · {}", when.join(", ")) };
-    let detail = match c.kind() {
-        Kind::Routine if c.times_a_day() > 1 => {
-            format!("{} · {}× a day{when}", c.schedule_label(), c.times_a_day())
-        }
-        Kind::Routine => format!("{}{when}", c.schedule_label()),
-        Kind::Habit => match (c.goal(), c.daily_cap) {
-            (Some(g), _) => format!("Goal: {g} a day{when}"),
-            (None, Some(n)) => format!("Up to {n} a day{when}"),
-            (None, None) => format!("Habit{when}"),
-        },
-        Kind::Task => c.due_on.map_or_else(
-            || "No date".to_string(),
-            |d| format!("Due {}", d.format("%-d %b")),
-        ),
-    };
+fn row(c: &Card, team: &[crate::models::User], me: i64, today: chrono::NaiveDate, reminders: bool) -> CardRow {
+    let detail = c.plan(reminders).sentence(today);
     CardRow {
         id: c.id,
         title: c.title.clone(),
@@ -111,6 +92,7 @@ pub async fn index(state: AppState, me: Me) -> AppResult<Response> {
     let day = state.clock.today(me.user.tz());
     let team = users::team().await?;
     let live = cards::visible_to(me.user.id).await?;
+    let reminders = crate::repo::push::prefs(me.user.id).await?.nudges != "off";
     let groups = [
         (Kind::Routine, "Routines"),
         (Kind::Habit, "Habits"),
@@ -122,14 +104,14 @@ pub async fn index(state: AppState, me: Me) -> AppResult<Response> {
         cards: live
             .iter()
             .filter(|c| c.kind() == k)
-            .map(|c| row(c, &team, me.user.id))
+            .map(|c| row(c, &team, me.user.id, day, reminders))
             .collect(),
     })
     .collect();
     let archived = cards::archived_for(me.user.id)
         .await?
         .iter()
-        .map(|c| row(c, &team, me.user.id))
+        .map(|c| row(c, &team, me.user.id, day, reminders))
         .collect();
     render(&CardsPage {
         shell: Shell::new(
@@ -179,8 +161,9 @@ pub async fn edit(
     // Commit, not drop: Laravel discards a connection whose transaction is dropped open.
     conn.commit().await?;
     let day = state.clock.today(me.user.tz());
+    let reminders = crate::repo::push::prefs(me.user.id).await?.nudges != "off";
     render(&EditSheet {
-        f: CardFormView::for_card(&card, &me.user, &owner, day, &steps),
+        f: CardFormView::for_card(&card, &me.user, &owner, day, &steps, reminders),
         back: back.path().to_string(),
         csrf: me.session.csrf_token.clone(),
     })
@@ -191,8 +174,7 @@ pub async fn create(
     me: Me,
     Form(f): Form<CardForm>,
 ) -> AppResult<Response> {
-    let kind =
-        Kind::parse(&f.kind).ok_or_else(|| AppError::invalid("Pick routine, habit or task."))?;
+    let kind = f.kind_or(Kind::parse(&f.kind).ok_or_else(|| AppError::invalid("Pick how often."))?);
     let day = state.clock.today(me.user.tz());
     let fields = f.fields(kind, day)?;
     let shared = f.shared.is_some();
@@ -222,10 +204,16 @@ pub async fn update(
 ) -> AppResult<Response> {
     let card = cards::find_visible(id, me.user.id).await?;
     let day = state.clock.today(me.user.tz());
-    let fields = f.fields(card.kind(), day)?;
+    // A routine can become a habit and back ("just count it" ↔ "every day"); a task stays a task.
+    let kind = match (card.kind(), f.kind_or(card.kind())) {
+        (Kind::Task, _) | (_, Kind::Task) => card.kind(),
+        (_, k) => k,
+    };
+    let fields = f.fields(kind, day)?;
     // Only the owner decides who sees a card.
     let shared = (card.user_id == me.user.id).then_some(f.shared.is_some());
     cards::update(&card,
+        kind,
         shared,
         &fields,
         f.subtask_rows(),
@@ -233,6 +221,25 @@ pub async fn update(
     )
     .await?;
     Ok(back_to(Some(back.path())))
+}
+
+/// The sheet's sentence, as the form stands: what the card would do if saved now.
+pub async fn describe(state: AppState, me: Me, Form(f): Form<CardForm>) -> AppResult<Response> {
+    let day = state.clock.today(me.user.tz());
+    let kind = f.kind_or(Kind::parse(&f.kind).unwrap_or(Kind::Routine));
+    let mut f = f;
+    if f.title.trim().is_empty() {
+        // The sentence is about the schedule; an empty title shouldn't stop it.
+        f.title = "-".into();
+    }
+    let reminders = crate::repo::push::prefs(me.user.id).await?.nudges != "off";
+    let text = f.fields(kind, day)?.plan(kind, day, reminders).sentence(day);
+    Ok(axum_html(&text))
+}
+
+fn axum_html(text: &str) -> Response {
+    let escaped = text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
+    ([(axum::http::header::CONTENT_TYPE, "text/html; charset=utf-8")], escaped).into_response()
 }
 
 pub async fn archive(

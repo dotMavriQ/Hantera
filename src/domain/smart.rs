@@ -123,6 +123,9 @@ pub struct Item {
     pub need: Need,
     pub done: i64,
     pub parts: Vec<Part>,
+    /// A set time (minutes after midnight): its one step opens then. The scheduler sends a
+    /// reminder at that time itself, outside the budget; see [`at_time_due`].
+    pub at: Option<i32>,
 }
 
 /// When one step (one of a card's times a day) is expected.
@@ -151,6 +154,9 @@ pub fn steps(item: &Item, day: Waking, profile: Option<&Profile>) -> Vec<Step> {
             return vec![Step { open: day.start, due: day.end, nudge_at: at, learned: false }];
         }
     };
+    if let Some(at) = item.at {
+        return vec![Step { open: at, due: at + 180, nudge_at: at, learned: false }];
+    }
     let windows: Vec<(i32, i32)> = if item.parts.len() == n {
         item.parts.iter().map(|p| p.window(day)).collect()
     } else {
@@ -176,6 +182,20 @@ pub fn steps(item: &Item, day: Waking, profile: Option<&Profile>) -> Vec<Step> {
             }
         })
         .collect()
+}
+
+/// A set-time reminder is a promise: sent at that time whatever the budget, and only once.
+/// True from the set time for three hours (the scheduler may have been down at the minute),
+/// while it's still open.
+#[must_use]
+pub fn at_time_due(item: &Item, now: i32) -> bool {
+    let Some(at) = item.at else { return false };
+    let open = match item.need {
+        Need::Times(n) => item.done < n,
+        Need::DueToday => item.done == 0,
+        Need::Overdue(_) => false,
+    };
+    open && (at..at + 180).contains(&now)
 }
 
 // ── Learning from taps ───────────────────────────────────────────────────
@@ -478,7 +498,7 @@ mod tests {
     const DAY: Waking = Waking { start: 7 * 60, end: 22 * 60 };
 
     fn item(need: Need, done: i64, parts: &str) -> Item {
-        Item { card_id: 1, need, done, parts: parse_parts(Some(parts)) }
+        Item { card_id: 1, need, done, parts: parse_parts(Some(parts)), at: None }
     }
 
     fn at(h: i32, m: i32) -> i32 {
@@ -634,8 +654,8 @@ mod tests {
 
     #[test]
     fn a_gentle_day_keeps_a_reminder_for_the_evening() {
-        let teeth = Item { card_id: 1, need: Need::Times(2), done: 0, parts: parse_parts(Some("morning,evening")) };
-        let water = Item { card_id: 2, need: Need::Times(8), done: 0, parts: vec![] };
+        let teeth = Item { card_id: 1, need: Need::Times(2), done: 0, parts: parse_parts(Some("morning,evening")), at: None };
+        let water = Item { card_id: 2, need: Need::Times(8), done: 0, parts: vec![], at: None };
         let day = play_day(&[teeth.clone(), water.clone()], "gentle");
         assert_eq!(day.len(), 2, "{day:?}");
         assert!(day[0].0 < at(14, 30), "{day:?}");
@@ -675,8 +695,8 @@ mod show {
     #[ignore = "prints, asserts nothing"]
     fn print_days() {
         let day = Waking { start: 7 * 60, end: 22 * 60 };
-        let teeth = Item { card_id: 1, need: Need::Times(2), done: 0, parts: parse_parts(Some("morning,evening")) };
-        let water = Item { card_id: 2, need: Need::Times(8), done: 0, parts: vec![] };
+        let teeth = Item { card_id: 1, need: Need::Times(2), done: 0, parts: parse_parts(Some("morning,evening")), at: None };
+        let water = Item { card_id: 2, need: Need::Times(8), done: 0, parts: vec![], at: None };
         let names = |id: i64| if id == 1 { "Brush teeth" } else { "Hydration" };
         for level in ["gentle", "normal", "firm"] {
             let mut sent: Vec<(i32, i64, String)> = Vec::new();

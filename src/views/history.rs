@@ -661,7 +661,8 @@ fn due_and_done(
     let from = from.max(card.created_at.date_naive()).max(card.anchor());
     let mut due = 0;
     let mut hit = 0;
-    for d in card.rule().due_days(card.anchor(), from, to) {
+    let done_days: Vec<NaiveDate> = done.map(|m| m.keys().copied().collect()).unwrap_or_default();
+    for d in card.due_days_given(&done_days, from, to) {
         let is_done = done.is_some_and(|m| m.contains_key(&d));
         if d < to || is_done {
             due += 1;
@@ -685,6 +686,14 @@ fn card_history(
     let level = stats::levels(&counts);
     let routine = card.kind() == Kind::Routine;
     let created = card.created_at.date_naive().min(card.anchor());
+    // Due days up to today, from the history itself (a rolling routine depends on it).
+    let done_days: Vec<NaiveDate> = done.keys().copied().collect();
+    let due_set: std::collections::HashSet<NaiveDate> = if routine {
+        card.due_days_given(&done_days, created.min(start), today).into_iter().collect()
+    } else {
+        std::collections::HashSet::new()
+    };
+    let is_due = |day: NaiveDate| if day > today { card.is_due_on(day) } else { due_set.contains(&day) };
     let columns = (0..CARD_WEEKS)
         .map(|w| {
             (0..7)
@@ -696,9 +705,9 @@ fn card_history(
                         "none"
                     } else if n > 0 {
                         "done"
-                    } else if routine && card.is_due_on(day) && day < today {
+                    } else if routine && is_due(day) && day < today {
                         "missed"
-                    } else if routine && !card.is_due_on(day) {
+                    } else if routine && !is_due(day) {
                         "off"
                     } else if !routine && day < today {
                         "zero"
@@ -733,7 +742,7 @@ fn card_history(
         let mut streak = 0;
         let mut day = from;
         while day >= created {
-            if routine && !card.is_due_on(day) {
+            if routine && !is_due(day) {
                 day -= Duration::days(1);
                 continue;
             }
@@ -753,7 +762,7 @@ fn card_history(
     let best_streak = if routine {
         let mut best = 0;
         let mut run = 0;
-        for d in card.rule().due_days(card.anchor(), created, today) {
+        for d in card.due_days_given(&done_days, created, today) {
             if done.contains_key(&d) {
                 run += 1;
                 best = best.max(run);

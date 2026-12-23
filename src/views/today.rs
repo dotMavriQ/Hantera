@@ -45,8 +45,6 @@ pub struct CardView {
     pub cap: Option<i64>,
     /// A routine's times a day (1 for most).
     pub times: i64,
-    /// A habit's daily goal.
-    pub goal: Option<i64>,
     /// When it usually happens, once that's been learned: "~10:30".
     pub usual: Option<String>,
     pub due_label: Option<String>,
@@ -84,10 +82,10 @@ impl CardView {
         (0..self.cap.unwrap_or(0)).map(|i| i < self.count).collect()
     }
 
-    /// For a daily goal or a routine done several times a day: which steps are done.
+    /// For a routine done several times a day: which of them are done.
     #[must_use]
-    pub fn goal_pips(&self) -> Vec<bool> {
-        let n = self.goal.unwrap_or(if self.times > 1 { self.times } else { 0 });
+    pub fn times_pips(&self) -> Vec<bool> {
+        let n = if self.times > 1 { self.times } else { 0 };
         (0..n).map(|i| i < self.count).collect()
     }
 
@@ -110,7 +108,6 @@ impl CardView {
             count: 0,
             cap: None,
             times: 1,
-            goal: None,
             usual: None,
             due_label: None,
             due_tone: "none",
@@ -363,14 +360,11 @@ pub async fn load(
             Kind::Habit => {
                 view.count = on_today.iter().filter(counts).map(|c| c.count).sum();
                 view.cap = card.daily_cap;
-                view.goal = card.goal();
                 view.can_undo = on_today
                     .iter()
                     .any(|c| c.card_id == Some(card.id) && c.user_id == me.id);
                 view.state = if card.daily_cap.is_some_and(|cap| view.count >= cap) {
                     "capped"
-                } else if view.goal.is_some_and(|g| view.count >= g) {
-                    "met"
                 } else {
                     "open"
                 };
@@ -444,8 +438,8 @@ pub async fn load(
     }
     routines.later.sort_by_key(|c| c.sort);
 
-    // Today's essentials: every step of what's due today (a routine's times a day, a habit's
-    // daily goal, a task due today or late), plus tasks finished today.
+    // Today's essentials: every step of what's due today (a routine's times a day, a task
+    // due today or late), plus tasks finished today.
     let need = |i: &crate::domain::smart::Item| match i.need {
         crate::domain::smart::Need::Times(n) => n,
         _ => 1,
@@ -582,10 +576,20 @@ pub struct CardFormView {
     pub start_on: String,
     pub due_on: String,
     pub daily_cap: String,
-    /// Routines: times a day. Habits: the daily goal.
+    /// Routines: times a day.
     pub per_day: String,
     pub parts: Vec<&'static str>,
     pub steps: Vec<StepRow>,
+    /// The answer to "How often?": once, daily, days, every, count.
+    pub often: &'static str,
+    /// "Certain days": every week ("1") or every other week ("2").
+    pub days_every: &'static str,
+    /// "Every so often": counted from the last time.
+    pub after: bool,
+    /// A set time, "17:00", or empty.
+    pub at_time: String,
+    /// The sentence for the card as it is.
+    pub sentence: String,
 }
 
 impl CardFormView {
@@ -604,8 +608,9 @@ impl CardFormView {
             can_share: true,
             owner: String::new(),
             repeat: "daily",
+            // "Every few days" starts at every 2 days.
             interval: 2,
-            unit: "week",
+            unit: "day",
             weekdays: vec![WEEKDAY_KEYS[today.weekday().num_days_from_monday() as usize]],
             start_on: today.format("%Y-%m-%d").to_string(),
             due_on: String::new(),
@@ -613,6 +618,11 @@ impl CardFormView {
             per_day: String::new(),
             parts: Vec::new(),
             steps: Vec::new(),
+            often: "daily",
+            days_every: "1",
+            after: true,
+            at_time: String::new(),
+            sentence: "Every day · reminded if it's still open late in the day".into(),
         }
     }
 
@@ -623,16 +633,33 @@ impl CardFormView {
         owner: &str,
         today: NaiveDate,
         steps: &[cards::Subtask],
+        reminders: bool,
     ) -> Self {
         let mut f = Self::blank(today);
+        f.often = match card.kind() {
+            Kind::Task => "once",
+            Kind::Habit => "count",
+            Kind::Routine => "daily",
+        };
         if card.kind() == Kind::Routine {
-            let rule = card.rule().form(card.anchor());
-            f.repeat = rule.repeat;
-            f.interval = rule.interval;
-            f.unit = rule.unit;
-            f.weekdays = rule.weekdays;
+            let rule = card.rule();
+            let form = rule.form(card.anchor());
+            f.often = match (rule.unit, rule.every) {
+                (crate::domain::recurrence::Unit::Day, 1) => "daily",
+                (crate::domain::recurrence::Unit::Week, 1 | 2) if form.repeat != "daily" => "days",
+                (crate::domain::recurrence::Unit::Week, 1) => "daily",
+                _ => "every",
+            };
+            f.days_every = if rule.every == 2 && rule.unit == crate::domain::recurrence::Unit::Week { "2" } else { "1" };
+            f.after = form.after;
+            f.repeat = form.repeat;
+            f.interval = form.interval;
+            f.unit = form.unit;
+            f.weekdays = form.weekdays;
             f.start_on = card.anchor().format("%Y-%m-%d").to_string();
         }
+        f.at_time = card.at_time.map(|m| format!("{:02}:{:02}", m / 60, m % 60)).unwrap_or_default();
+        f.sentence = card.plan(reminders).sentence(today);
         Self {
             mode: "edit",
             id: card.id,
@@ -684,6 +711,6 @@ impl CardFormView {
     }
 }
 
-crate::computed!(CardView { sub_left, blocked, muted, cap_pips, goal_pips });
+crate::computed!(CardView { sub_left, blocked, muted, cap_pips, times_pips });
 
 crate::computed!(CardFormView { share_note, emoji_defaults });

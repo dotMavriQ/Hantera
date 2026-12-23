@@ -115,7 +115,10 @@
   let hue = Number(hueInput.value) || 0;
 
   function show() {
-    const kind = form.querySelector("[name=kind]:checked")?.value ?? "default";
+    // Cards: "How often?" decides the kind. Lists: a kind switch of their own.
+    const often = form.querySelector("[name=often]:checked")?.value;
+    const kind = often ? ({ once: "task", count: "habit" }[often] ?? "routine")
+      : form.querySelector("[name=kind]:checked")?.value ?? "default";
     const e = chosen ?? KIND_DEFAULT[kind] ?? KIND_DEFAULT.default ?? Object.values(KIND_DEFAULT)[0];
     preview.textContent = e;
     tintPreview.textContent = e;

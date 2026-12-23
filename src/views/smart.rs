@@ -109,8 +109,8 @@ pub async fn context(user: &User, clock: &Clock) -> AppResult<Context> {
     })
 }
 
-/// What each of today's cards asks of today. Cards with nothing to ask (habits without a
-/// goal, tasks without a date due, routines not due) aren't here.
+/// What each of today's cards asks of today. Cards with nothing to ask (habits, tasks
+/// without a date due, routines not due) aren't here.
 #[must_use]
 pub fn items(all: &[Card], on_today: &[Completion], tasks_ever: &[Completion], me: i64, day: NaiveDate) -> Vec<Item> {
     all.iter()
@@ -121,7 +121,7 @@ pub fn items(all: &[Card], on_today: &[Completion], tasks_ever: &[Completion], m
             let parts = smart::parse_parts(card.parts.as_deref());
             let need = match card.kind() {
                 Kind::Routine if card.is_due_on(day) => Need::Times(card.times_a_day()),
-                Kind::Habit => Need::Times(card.goal()?),
+                Kind::Habit => return None,
                 Kind::Task => {
                     if tasks_ever.iter().any(|c| c.card_id == Some(card.id) && card.counts(c.user_id, me)) {
                         return None;
@@ -135,7 +135,8 @@ pub fn items(all: &[Card], on_today: &[Completion], tasks_ever: &[Completion], m
                 }
                 Kind::Routine => return None,
             };
-            Some(Item { card_id: card.id, need, done, parts })
+            let at = card.at_time.and_then(|m| i32::try_from(m).ok());
+            Some(Item { card_id: card.id, need, done, parts, at })
         })
         .collect()
 }
@@ -148,6 +149,9 @@ pub fn candidates(ctx: &Context, items: &[Item], backoff: bool) -> Vec<Candidate
         items
             .iter()
             .filter(|i| !ctx.held.contains(&i.card_id))
+            // A set time is its own reminder; the budget never spends on it. It still shows
+            // in Next up once its time has come.
+            .filter(|i| !(backoff && i.at.is_some() && !matches!(i.need, Need::Overdue(_))))
             .filter_map(|i| {
                 let ignored = if backoff { ctx.ignored.get(&i.card_id).copied().unwrap_or(0) } else { 0 };
                 let c = smart::assess(i, ctx.waking, ctx.profiles.get(&i.card_id), ctx.now, ignored)?;

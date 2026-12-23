@@ -52,6 +52,12 @@ pub async fn tick(state: &Hantera) -> laravel::Result<()> {
         }
         let prefs = store::prefs(user.id).await?;
         let hour = clock.hour(user.tz());
+        // Set times are promises the person made themselves: kept even in quiet hours.
+        let loaded = if prefs.nudges == "off" { None } else { Some(crate::views::smart::load(user, &state.clock).await?) };
+        let kept = match &loaded {
+            Some(l) => at_times(state, user, l).await?,
+            None => false,
+        };
         if prefs.is_quiet(hour) {
             continue;
         }
@@ -117,8 +123,8 @@ pub async fn tick(state: &Hantera) -> laravel::Result<()> {
             }
         }
 
-        if prefs.nudges != "off" {
-            nudge(state, user).await?;
+        if let Some(l) = loaded.as_ref().filter(|_| !kept) {
+            nudge(state, user, l).await?;
         }
 
         if prefs.weekly_recap && day.weekday() == Weekday::Sun && in_window(19) {
@@ -166,13 +172,53 @@ pub async fn tick(state: &Hantera) -> laravel::Result<()> {
 
 /// The smart reminder, if one is due: the single most pressing essential, within the day's
 /// budget and never too soon after the last one. See [`crate::domain::smart`].
-async fn nudge(state: &Hantera, user: &User) -> laravel::Result<()> {
-    let (ctx, all, items) = crate::views::smart::load(user, &state.clock).await?;
+type Loaded = (crate::views::smart::Context, Vec<crate::repo::cards::Card>, Vec<crate::domain::smart::Item>);
+
+fn actions() -> Vec<super::Action> {
+    vec![
+        super::Action { action: "done", title: "Done" },
+        super::Action { action: "later", title: "Later" },
+        super::Action { action: "skip", title: "Skip today" },
+    ]
+}
+
+/// Reminders at a set time: each card once a day, at its time, whatever the budget. True if
+/// one went out (then the smart reminder waits for the next minute).
+async fn at_times(state: &Hantera, user: &User, (ctx, all, items): &Loaded) -> laravel::Result<bool> {
+    let mut sent = false;
+    for item in items.iter().filter(|i| crate::domain::smart::at_time_due(i, ctx.now) && !ctx.held.contains(&i.card_id)) {
+        let Some(card) = all.iter().find(|c| c.id == item.card_id) else { continue };
+        let title = format!("{} {}", card.emoji(), card.title);
+        let body = format!("Set for {}", crate::domain::smart::clock(item.at.unwrap_or(0)));
+        let key = format!("{}#{}", ctx.day, card.id);
+        let Some(id) = store::claim(user.id, "at", &key, &title, &body, "/", state.now()).await? else {
+            continue;
+        };
+        store::set_card(id, card.id).await?;
+        let msg = Message {
+            title,
+            body,
+            url: format!("/#card-{}", card.id),
+            tag: format!("at-{}", card.id),
+            id: Some(id),
+            actions: actions(),
+            urgency: Urgency::High,
+            ttl: 3 * 3600,
+        };
+        let out = state.pusher.send_to_user(user.id, &msg).await?;
+        store::finish(id, out.status(), i64::try_from(out.delivered).unwrap_or(0)).await?;
+        tracing::info!(user = user.id, card = card.id, status = out.status(), "set-time reminder");
+        sent = true;
+    }
+    Ok(sent)
+}
+
+async fn nudge(state: &Hantera, user: &User, (ctx, all, items): &Loaded) -> laravel::Result<()> {
     // Someone who's using Hantera right now doesn't need their phone to buzz.
     if ctx.last_tap.is_some_and(|m| m < 15) {
         return Ok(());
     }
-    let candidates = crate::views::smart::candidates(&ctx, &items, true);
+    let candidates = crate::views::smart::candidates(ctx, items, true);
     let Some((top, more)) = crate::domain::smart::pick(candidates, ctx.sent_today, &ctx.level, ctx.since_last, ctx.now, ctx.waking) else {
         return Ok(());
     };
@@ -193,11 +239,7 @@ async fn nudge(state: &Hantera, user: &User) -> laravel::Result<()> {
         url: format!("/#card-{}", card.id),
         tag: "smart".into(),
         id: Some(id),
-        actions: vec![
-            super::Action { action: "done", title: "Done" },
-            super::Action { action: "later", title: "Later" },
-            super::Action { action: "skip", title: "Skip today" },
-        ],
+        actions: actions(),
         urgency: Urgency::Normal,
         ttl: 3600,
     };

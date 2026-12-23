@@ -431,21 +431,144 @@ async fn the_backup_keeps_goals_and_times_of_day(app: Application) {
     let ann = person("ann@example.test", "Ann").await;
     let day = today(&ann).await;
     let f = cards::CardForm {
-        kind: "habit".into(),
+        kind: "routine".into(),
+        often: Some("daily".into()),
         title: "Water".into(),
-        daily_cap: Some("10".into()),
         per_day: Some("8".into()),
         parts: vec!["day".into()],
         ..Default::default()
     };
-    let fields = f.fields(Kind::Habit, day).expect("fields");
-    cards::create(ann.id, Kind::Habit, false, &fields, None, hantera().await.now()).await.expect("card");
+    let fields = f.fields(Kind::Routine, day).expect("fields");
+    cards::create(ann.id, Kind::Routine, false, &fields, None, hantera().await.now()).await.expect("card");
+    let f = cards::CardForm {
+        kind: "routine".into(),
+        often: Some("days".into()),
+        title: "Meds".into(),
+        weekdays: vec!["thu".into(), "sun".into()],
+        at_on: Some("1".into()),
+        at_time: Some("17:00".into()),
+        ..Default::default()
+    };
+    let fields = f.fields(Kind::Routine, day).expect("fields");
+    cards::create(ann.id, Kind::Routine, false, &fields, None, hantera().await.now()).await.expect("card");
     let session = sign_in(&app, "ann@example.test").await;
     let res = app.get("/history/export.json").with_cookies_from(&session).await;
     res.assert_ok();
     let json: serde_json::Value = serde_json::from_str(&res.text()).expect("json");
-    let card = &json["cards"][0];
-    assert_eq!(card["per_day"], 8);
-    assert_eq!(card["parts"], "day");
-    assert_eq!(card["daily_cap"], 10);
+    let water = &json["cards"][0];
+    assert_eq!(water["per_day"], 8);
+    assert_eq!(water["parts"], "day");
+    assert_eq!(json["cards"][1]["at_time"], 17 * 60);
+}
+
+/// Posts the card sheet as a browser would.
+async fn sheet(app: &Application, session: &laravel::testing::TestResponse, path: &str, fields: &[(&str, &str)]) -> laravel::testing::TestResponse {
+    app.post(path).with_cookies_from(session).header("sec-fetch-site", "same-origin").form(fields.to_vec()).await
+}
+
+async fn card_titled(user: i64, title: &str) -> cards::Card {
+    cards::visible_to(user).await.expect("cards").into_iter().find(|c| c.title == title).expect("the card")
+}
+
+#[laravel::test]
+async fn how_often_decides_what_kind_of_card_it_is(app: Application) {
+    let ann = person("ann@example.test", "Ann").await;
+    let session = sign_in(&app, "ann@example.test").await;
+    let base = [("kind", "routine")];
+    for (title, often) in [("Pay rent", "once"), ("Love", "count"), ("Make the bed", "daily")] {
+        let mut f = base.to_vec();
+        f.extend([("title", title), ("often", often)]);
+        sheet(&app, &session, "/cards", &f).await.assert_redirect();
+    }
+    assert_eq!(card_titled(ann.id, "Pay rent").await.kind(), Kind::Task);
+    assert_eq!(card_titled(ann.id, "Love").await.kind(), Kind::Habit);
+    assert_eq!(card_titled(ann.id, "Make the bed").await.kind(), Kind::Routine);
+
+    // Meds on Thursdays and Sundays at five.
+    sheet(&app, &session, "/cards", &[("kind", "routine"), ("title", "Meds"), ("often", "days"), ("days_every", "1"), ("weekdays", "thu"), ("weekdays", "sun"), ("at_on", "1"), ("at_time", "17:00"), ("parts", "morning")]).await.assert_redirect();
+    let meds = card_titled(ann.id, "Meds").await;
+    assert_eq!(meds.kind(), Kind::Routine);
+    assert_eq!(meds.at_time, Some(17 * 60));
+    assert_eq!(meds.parts, None, "a set time replaces parts of the day");
+    let day = today(&ann).await;
+    assert_eq!(meds.plan(true).sentence(day), "Thursdays and Sundays · reminder at 17:00");
+
+    // "Just count it" turns a routine into a habit, and back.
+    let bed = card_titled(ann.id, "Make the bed").await;
+    sheet(&app, &session, &format!("/cards/{}", bed.id), &[("title", "Make the bed"), ("often", "count")]).await.assert_redirect();
+    assert_eq!(card_titled(ann.id, "Make the bed").await.kind(), Kind::Habit);
+    sheet(&app, &session, &format!("/cards/{}", bed.id), &[("title", "Make the bed"), ("often", "daily"), ("per_day", "2")]).await.assert_redirect();
+    let bed = card_titled(ann.id, "Make the bed").await;
+    assert_eq!((bed.kind(), bed.per_day), (Kind::Routine, Some(2)));
+    // A task stays a task.
+    let rent = card_titled(ann.id, "Pay rent").await;
+    sheet(&app, &session, &format!("/cards/{}", rent.id), &[("title", "Pay rent"), ("often", "daily")]).await.assert_redirect();
+    assert_eq!(card_titled(ann.id, "Pay rent").await.kind(), Kind::Task);
+
+    // The sheet's sentence, live.
+    let res = sheet(&app, &session, "/cards/describe", &[("kind", "routine"), ("title", ""), ("often", "every"), ("interval", "2"), ("unit", "day"), ("after", "1"), ("parts", "evening")]).await;
+    res.assert_ok();
+    assert_eq!(res.text(), "Every 2 days after the last time, in the evening · reminded when it&#x27;s due, until you do it".replace("&#x27;", "'"));
+}
+
+#[laravel::test]
+async fn every_other_day_after_the_last_time_moves_with_you(app: Application) {
+    app.travel_to(at("2026-12-11T10:00:00Z"));
+    let ann = person("ann@example.test", "Ann").await;
+    let session = sign_in(&app, "ann@example.test").await;
+    sheet(&app, &session, "/cards", &[("kind", "routine"), ("title", "Shower"), ("often", "every"), ("interval", "2"), ("unit", "day"), ("after", "1")]).await.assert_redirect();
+    let shower = card_titled(ann.id, "Shower").await;
+    let fri = today(&ann).await;
+    assert!(shower.is_due_on(fri), "never done: due now");
+    // Not done on Friday: still due Saturday (it waits for you, it doesn't skip ahead).
+    app.travel_to(at("2026-12-12T10:00:00Z"));
+    let session = sign_in(&app, "ann@example.test").await;
+    let sat = today(&ann).await;
+    assert!(card_titled(ann.id, "Shower").await.is_due_on(sat));
+    app.post(&format!("/cards/{}/check", shower.id)).with_cookies_from(&session).header("sec-fetch-site", "same-origin").await.assert_ok();
+    let shower = card_titled(ann.id, "Shower").await;
+    assert_eq!(shower.last_done_on.map(|d| d.0), Some(sat));
+    // Done Saturday: not Sunday, due Monday.
+    assert!(!shower.is_due_on(sat + chrono::Duration::days(1)));
+    assert!(shower.is_due_on(sat + chrono::Duration::days(2)));
+    assert_eq!(shower.next_due_after(sat), Some(sat + chrono::Duration::days(2)));
+    // Undo: due again today.
+    app.post(&format!("/cards/{}/undo", shower.id)).with_cookies_from(&session).header("sec-fetch-site", "same-origin").await.assert_ok();
+    assert!(card_titled(ann.id, "Shower").await.is_due_on(sat));
+}
+
+#[laravel::test]
+async fn a_set_time_is_kept_whatever_the_budget(app: Application) {
+    // Friday 19:30. Meds every day at 19:45.
+    let (ann, _) = open_at_half_past_seven(&app).await;
+    let session = sign_in(&app, "ann@example.test").await;
+    sheet(&app, &session, "/cards", &[("kind", "routine"), ("title", "Meds"), ("often", "daily"), ("at_on", "1"), ("at_time", "19:45")]).await.assert_redirect();
+    let meds = card_titled(ann.id, "Meds").await;
+    scheduler::tick(&*hantera().await).await.expect("tick");
+    let set = |all: &[(String, Message)]| all.iter().filter(|s| s.1.tag.starts_with("at-")).count();
+    assert_eq!(set(&sent().await), 0, "not before its time");
+    // The smart reminder never spends itself on Meds.
+    assert!(smart(&sent().await).iter().all(|m| !m.title.ends_with("Meds")));
+    app.travel_to(at("2026-12-11T19:45:00Z"));
+    scheduler::tick(&*hantera().await).await.expect("tick");
+    let all = sent().await;
+    let msg = all.iter().map(|s| &s.1).find(|m| m.tag.starts_with("at-")).expect("sent at its time");
+    assert_eq!(msg.body, "Set for 19:45");
+    assert_eq!(msg.url, format!("/#card-{}", meds.id));
+    // Once only.
+    app.travel_to(at("2026-12-11T19:46:00Z"));
+    scheduler::tick(&*hantera().await).await.expect("tick");
+    assert_eq!(set(&sent().await), 1);
+}
+
+#[laravel::test]
+async fn your_face_opens_you_and_settings(app: Application) {
+    person("ann@example.test", "Ann").await;
+    let session = sign_in(&app, "ann@example.test").await;
+    let today = app.get("/").with_cookies_from(&session).await;
+    assert!(today.text().contains(r#"hx-get="/me""#));
+    let you = app.get("/me").with_cookies_from(&session).await;
+    you.assert_ok();
+    let html = you.text();
+    assert!(html.contains(r#"href="/settings""#) && html.contains(r#"action="/logout""#) && html.contains("Gentle"));
 }

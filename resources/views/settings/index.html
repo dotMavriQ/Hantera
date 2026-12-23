@@ -3,14 +3,14 @@
 {% block title %}Settings · Hantera{% endblock %}
 {% block content %}
 <header class="pt-2">
-  <a href="/team" class="-ml-2 inline-flex items-center gap-1 rounded-full px-2 py-1 text-sm font-semibold text-muted active:bg-sunken">{{ ui.icon("chevron-left", class="size-4") }}Team</a>
+  <a href="/" class="-ml-2 inline-flex items-center gap-1 rounded-full px-2 py-1 text-sm font-semibold text-muted active:bg-sunken">{{ ui.icon("chevron-left", class="size-4") }}Today</a>
   <h1 class="mt-1 text-4xl font-extrabold tracking-tight">Settings</h1>
 </header>
 {% if notice is not none %}{% set n = notice %}<p class="mt-4 rounded-2xl bg-green/10 px-4 py-3 text-sm font-semibold text-green" role="status">{{ n }}</p>{% endif %}
 {% if error is not none %}{% set e = error %}<p class="mt-4 rounded-2xl bg-red/10 px-4 py-3 text-sm font-semibold text-red" role="alert">{{ e }}</p>{% endif %}
 
 {# ── Notifications ── #}
-<h2 id="notifications" class="mb-2 mt-8 flex items-center gap-2 px-1 text-sm font-bold uppercase tracking-wider text-muted">{{ ui.icon("bell", class="size-4") }}Notifications</h2>
+<h2 id="notifications" class="mb-2 mt-8 flex items-center gap-2 px-1 text-sm font-bold uppercase tracking-wider text-muted">{{ ui.icon("bell", class="size-4") }}Reminders</h2>
 <section class="rounded-card bg-surface p-4 shadow-card" data-push data-key-url="/push/key">
   <p class="text-sm font-semibold" data-push-status>Checking this device…</p>
   <p class="mt-1 text-xs text-muted" data-push-hint hidden></p>
@@ -41,11 +41,17 @@
 </ul>
 {% endif %}
 
-<form method="post" action="/settings/notifications" class="mt-2 divide-y divide-line rounded-card bg-surface shadow-card" hx-boost="false">
+<form method="post" action="/settings/notifications" id="reminders" class="mt-2 divide-y divide-line rounded-card bg-surface shadow-card" hx-boost="false">
   {{ ui.csrf(shell.csrf) }}
   <div class="flex items-center justify-between gap-4 px-4 py-3">
-    <label class="min-w-0 flex-1" for="p-nudges"><span class="block text-sm font-semibold">Reminders</span><span class="block text-xs text-muted">One at a time, about what matters most right now: routines, daily goals and tasks due.</span></label>
+    <label class="min-w-0 flex-1" for="p-nudges"><span class="block text-sm font-semibold">Reminders</span><span class="block text-xs text-muted">One at a time, about what matters most right now, spread over your day. Set times always come on time.</span></label>
     <select id="p-nudges" name="nudges" class="rounded-xl border border-line bg-bg px-2 py-1.5 text-sm">{% for n in [("off", "Off"), ("gentle", "Gentle · 2 a day"), ("normal", "Normal · 4 a day"), ("firm", "Firm · 6 a day")] %}<option value="{{ n[0] }}" {% if n[0] == prefs.nudges %}selected{% endif %}>{{ n[1] }}</option>{% endfor %}</select>
+  </div>
+  <div class="flex items-center justify-between gap-3 px-4 py-3">
+    <span class="min-w-0 flex-1"><span class="block text-sm font-semibold">Your day</span><span class="block text-xs text-muted">When you're up. Nothing is sent outside it, except set times.</span></span>
+    <select name="quiet_end" aria-label="Up from" class="rounded-xl border border-line bg-bg px-2 py-1.5 text-sm">{% for hr in range(0, 24) %}<option value="{{ hr }}" {% if hr == prefs.quiet_end %}selected{% endif %}>{{ hr }}:00</option>{% endfor %}</select>
+    <span class="text-xs text-muted">to</span>
+    <select name="quiet_start" aria-label="Asleep from" class="rounded-xl border border-line bg-bg px-2 py-1.5 text-sm">{% for hr in range(0, 24) %}<option value="{{ hr }}" {% if hr == prefs.quiet_start %}selected{% endif %}>{{ hr }}:00</option>{% endfor %}</select>
   </div>
   <div class="flex items-center justify-between gap-4 px-4 py-3">
     <label class="min-w-0 flex-1" for="p-morning"><span class="block text-sm font-semibold">Morning plan</span><span class="block text-xs text-muted">What's due today, once.</span></label>
@@ -60,16 +66,11 @@
     <label for="p-evening" class="relative h-7 w-12 shrink-0 cursor-pointer rounded-full bg-line-strong transition peer-checked:bg-green peer-focus-visible:ring-2 peer-focus-visible:ring-aqua after:absolute after:left-1 after:top-1 after:size-5 after:rounded-full after:bg-bg after:transition peer-checked:after:translate-x-5"><span class="sr-only">Evening nudge</span></label>
   </div>
   {{ ui.toggle("tasks_due", "Tasks due", "In the morning plan, and when one goes overdue.", prefs.tasks_due) }}
+  <p class="bg-sunken px-4 py-2 text-xs font-bold uppercase tracking-wider text-muted">Household</p>
   {{ ui.toggle("list_activity", "Shared lists", "When someone adds to a list you share.", prefs.list_activity) }}
   {{ ui.toggle("team_activity", "Team activity", "When someone finishes a shared card.", prefs.team_activity) }}
   {{ ui.toggle("weekly_recap", "Weekly recap", "Sunday evening: the week's scores.", prefs.weekly_recap) }}
-  <div class="flex items-center justify-between gap-3 px-4 py-3">
-    <span class="min-w-0 flex-1"><span class="block text-sm font-semibold">Quiet hours</span><span class="block text-xs text-muted">Nothing is sent in between.</span></span>
-    <select name="quiet_start" aria-label="Quiet from" class="rounded-xl border border-line bg-bg px-2 py-1.5 text-sm">{% for hr in range(0, 24) %}<option value="{{ hr }}" {% if hr == prefs.quiet_start %}selected{% endif %}>{{ hr }}:00</option>{% endfor %}</select>
-    <span class="text-xs text-muted">to</span>
-    <select name="quiet_end" aria-label="Quiet until" class="rounded-xl border border-line bg-bg px-2 py-1.5 text-sm">{% for hr in range(0, 24) %}<option value="{{ hr }}" {% if hr == prefs.quiet_end %}selected{% endif %}>{{ hr }}:00</option>{% endfor %}</select>
-  </div>
-  <div class="p-3"><button class="w-full rounded-2xl bg-fg py-3 text-sm font-extrabold text-bg active:scale-[0.98] transition">Save notification settings</button></div>
+  <div class="p-3"><button class="w-full rounded-2xl bg-fg py-3 text-sm font-extrabold text-bg active:scale-[0.98] transition">Save</button></div>
 </form>
 
 {% if not (sent|length == 0) %}
