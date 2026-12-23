@@ -93,20 +93,24 @@ pub async fn index(state: AppState, me: Me) -> AppResult<Response> {
     let team = users::team().await?;
     let live = cards::visible_to(me.user.id).await?;
     let reminders = crate::repo::push::prefs(me.user.id).await?.nudges != "off";
+    // Grouped by the answer to "How often?", in the words the card sheet uses.
     let groups = [
-        (Kind::Routine, "Routines"),
-        (Kind::Habit, "Habits"),
-        (Kind::Task, "Tasks"),
+        ("daily", "Every day"),
+        ("days", "Certain days"),
+        ("every", "Every few days"),
+        ("once", "Once"),
+        ("count", "Counted"),
     ]
     .into_iter()
     .map(|(k, title)| Group {
         title,
         cards: live
             .iter()
-            .filter(|c| c.kind() == k)
+            .filter(|c| c.often() == k)
             .map(|c| row(c, &team, me.user.id, day, reminders))
             .collect(),
     })
+    .filter(|g| !g.cards.is_empty())
     .collect();
     let archived = cards::archived_for(me.user.id)
         .await?

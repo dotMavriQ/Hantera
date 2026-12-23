@@ -141,13 +141,15 @@
         {{ avatar(by, size="size-4 text-[0.55rem]") }}
         <span class="truncate"><span class="font-semibold text-green">Done</span> · {{ by.name }} {{ c.done_at }}</span>
       {% endif %}{% else %}
-        {{ pips(c.difficulty) }}
-        {% if c.kind == "task" %}
-          {% if c.due_label is not none %}{% set label = c.due_label %}<span class="inline-flex items-center gap-1 truncate {% if c.due_tone == "overdue" %}font-semibold text-red{% elif c.due_tone == "today" %}font-semibold text-orange{% endif %}">{{ label }}</span>{% else %}<span>No date</span>{% endif %}
-        {% else %}
-          {% if c.times > 1 %}<span class="flex shrink-0 gap-0.5" aria-hidden="true">{% for on in c.times_pips %}<span class="h-1.5 w-2.5 rounded-full {% if on %}pip-on{% else %}pip{% endif %}"></span>{% endfor %}</span>{% endif %}
-          <span class="truncate">{% if c.times > 1 and c.state == "due" %}{{ c.count }} of {{ c.times }} today{% else %}{{ c.schedule }}{% endif %}{% if c.state == "later" %} · next {{ c.next }}{% endif %}{% if c.usual is not none and c.state == "due" %}{% set u = c.usual %} · {{ u }}{% endif %}</span>
-        {% endif %}
+        {% if c.times > 1 and c.times <= 4 and c.state == "due" %}<span class="flex shrink-0 gap-0.5" aria-hidden="true">{% for on in c.times_pips %}<span class="h-1.5 w-2.5 rounded-full {% if on %}pip-on{% else %}pip{% endif %}"></span>{% endfor %}</span>{% endif %}
+        <span class="{% if c.nudge is none %}truncate{% else %}min-w-0{% endif %}">
+        {%- if c.nudge is not none %}{% set n = c.nudge %}<span class="font-semibold text-orange">{{ n }}</span>
+        {%- elif c.kind == "task" %}{% if c.due_label is not none %}{% set label = c.due_label %}<span class="{% if c.due_tone == "overdue" %}font-semibold text-red{% elif c.due_tone == "today" %}font-semibold text-orange{% endif %}">{{ label }}</span>{% else %}No date{% endif %}{% if c.when is not none %}{% set w = c.when %} · {{ w }}{% endif %}
+        {%- elif c.state == "later" %}{{ c.schedule }} · next {{ c.next }}
+        {%- elif c.times > 1 %}{{ c.count }} of {{ c.times }} today{% if c.when is not none %}{% set w = c.when %} · {{ w|lower }}{% endif %}
+        {%- elif c.when is not none %}{% set w = c.when %}{{ w }}
+        {%- else %}{{ c.schedule }}{% endif %}
+        {%- if c.usual is not none and c.state == "due" and c.nudge is none %}{% set u = c.usual %} · {{ u }}{% endif %}</span>
       {% endif %}
       {% if not (c.subtasks|length == 0) %}<span class="inline-flex shrink-0 items-center gap-1 font-semibold {% if c.sub_done == (c.subtasks|length) %}text-green{% endif %}">{{ icon("list", class="size-3.5") }}{{ c.sub_done }}/{{ (c.subtasks|length) }}</span>{% endif %}
       {% if c.shared %}<span class="inline-flex shrink-0 items-center" title="Shared with the team">{{ icon("users", class="size-3.5") }}<span class="sr-only">Shared</span></span>{% endif %}
@@ -159,6 +161,8 @@
   {% endif %}
   {% if c.state == "done" %}
     <span data-done class="check grid size-11 shrink-0 place-items-center rounded-full {% if c.just %}animate-pop{% endif %}" role="img" aria-label="Done">{{ icon("check", class="size-6") }}</span>
+  {% elif c.state == "later" and c.early %}
+    <button class="check grid size-11 shrink-0 place-items-center rounded-full opacity-70" hx-post="/cards/{{ c.id }}/check" hx-target="#card-{{ c.id }}" hx-swap="outerHTML" hx-disabled-elt="this" data-check aria-label="Do “{{ c.title }}” early (next due {{ c.next }})"></button>
   {% elif c.state == "later" %}
     <span class="grid size-11 shrink-0 place-items-center rounded-full border-2 border-dashed border-line-strong text-xs font-bold uppercase text-muted" aria-label="Next due {{ c.next }}">{{ c.next_short }}</span>
   {% elif c.blocked %}
@@ -203,25 +207,18 @@
 {# A habit: tap as often as it happens; the count resets at rollover. Taps are counted on the
    device straight away and sent in one go (js/app.js), so fast tapping never loses one. #}
 {% macro habit_card(c, back="/") %}
-<li id="card-{{ c.id }}" data-id="{{ c.id }}" class="d-{{ c.difficulty }} relative flex items-center gap-3 rounded-card p-3 transition-colors {% if c.state == "capped" %}bg-done{% else %}bg-surface shadow-card{% endif %}">
-  {{ emoji_tile(c.emoji, c.hue) }}
-  <button type="button" class="min-w-0 flex-1 text-left" hx-get="/cards/{{ c.id }}/edit?back={{ back }}" hx-target="#card-sheet" hx-swap="innerHTML">
-    <span class="sr-only">Edit: </span>
-    <span class="block font-semibold leading-snug break-words" data-card-title>{{ c.title }}</span>
-    <span class="mt-1 flex items-center gap-1.5 text-xs text-muted">
-      {# A limit isn't a goal: only the count shows, and the limit only once it's reached. #}
-      {{ pips(c.difficulty) }}<span>{% if c.state == "capped" %}<span class="font-semibold text-green">{{ c.count }}× today · that's the limit</span>{% elif c.count == 0 %}Not yet today{% elif c.count == 1 %}Once today{% elif c.count == 2 %}Twice today{% else %}{{ c.count }}× today{% endif %}</span>
-      {% if c.shared %}<span class="inline-flex shrink-0 items-center" title="Shared with the team">{{ icon("users", class="size-3.5") }}<span class="sr-only">Shared</span></span>{% endif %}
-    </span>
+{# A counted card: one tile, the whole tile counts. The name below opens it. Taps are counted
+   on the device straight away and sent in one go (js/app.js), so fast tapping never loses one. #}
+<li id="card-{{ c.id }}" data-id="{{ c.id }}" class="d-{{ c.difficulty }} relative flex flex-col items-center">
+  <button class="tile" data-habit="{{ c.id }}" data-count="{{ c.count }}" {% if c.cap is not none %}{% set cap = c.cap %}data-cap="{{ cap }}"{% endif %} {% if c.state == "capped" %}disabled aria-label="“{{ c.title }}”: {{ c.count }} today, that's the limit"{% else %}aria-label="Count “{{ c.title }}”, {{ c.count }} so far"{% endif %}>
+    <span class="emoji text-[2.15rem] leading-none" style="--hue: {{ c.hue }}deg" aria-hidden="true">{{ c.emoji }}</span>
+    <span class="tile-count {% if c.just %}animate-pop{% endif %}" data-habit-count {% if c.count == 0 %}hidden{% endif %}>{{ c.count }}</span>
   </button>
-  {% if c.gained is not none %}{% set g = c.gained %}<span class="pointer-events-none absolute -top-1 right-6 animate-float-up text-sm font-extrabold text-green" aria-hidden="true">+{{ g }}</span>{% endif %}
+  {% if c.gained is not none %}{% set g = c.gained %}<span class="pointer-events-none absolute -top-1 right-2 animate-float-up text-sm font-extrabold text-green" aria-hidden="true">+{{ g }}</span>{% endif %}
   {% if c.can_undo %}
-    <button class="grid size-9 shrink-0 place-items-center rounded-full text-muted active:bg-sunken" hx-post="/cards/{{ c.id }}/undo" hx-target="#card-{{ c.id }}" hx-swap="outerHTML" hx-disabled-elt="this" aria-label="Take one back from “{{ c.title }}”">{{ icon("minus", class="size-4") }}</button>
+  <button class="tile-undo" hx-post="/cards/{{ c.id }}/undo" hx-target="#card-{{ c.id }}" hx-swap="outerHTML" hx-disabled-elt="this" aria-label="Take one back from “{{ c.title }}”">{{ icon("minus", class="size-3") }}</button>
   {% endif %}
-  <button class="tap relative grid size-12 shrink-0 place-items-center rounded-2xl" data-habit="{{ c.id }}" data-count="{{ c.count }}" {% if c.cap is not none %}{% set cap = c.cap %}data-cap="{{ cap }}"{% endif %} {% if c.state == "capped" %}disabled aria-label="“{{ c.title }}” is capped for today"{% else %}aria-label="Count “{{ c.title }}”, {{ c.count }} so far"{% endif %}>
-    {% if c.count > 0 %}<span class="text-lg font-extrabold tabular-nums {% if c.just %}animate-pop{% endif %}" data-habit-count>{{ c.count }}</span>{% else %}<span data-habit-count hidden>0</span>{{ icon("plus", class="size-6") }}{% endif %}
-    {% if c.count > 0 and c.state != "capped" %}<span class="absolute -right-1 -top-1 grid size-5 place-items-center rounded-full bg-surface shadow-card">{{ icon("plus", class="size-3") }}</span>{% endif %}
-  </button>
+  <button type="button" class="mt-1 w-full truncate px-0.5 text-center text-xs font-semibold leading-tight text-muted" hx-get="/cards/{{ c.id }}/edit?back={{ back }}" hx-target="#card-sheet" hx-swap="innerHTML" data-card-title><span class="sr-only">Edit: </span>{{ c.title }}</button>
 </li>
 {% endmacro %}
 
@@ -353,14 +350,6 @@
       <template data-step-template>{{ step_row("", "", false) }}</template>
     </div>
 
-    <fieldset class="mt-5">
-      <legend class="px-1 text-xs font-bold uppercase tracking-wider text-muted">Effort · points</legend>
-      <div class="mt-2 grid grid-cols-5 gap-2">
-        {% for d in [(1, "Trivial"), (2, "Easy"), (3, "Medium"), (4, "Hard"), (5, "Epic")] %}
-        <label class="diff d-{{ d[0] }}"><input type="radio" name="difficulty" value="{{ d[0] }}" class="sr-only" {% if d[0] == f.difficulty %}checked{% endif %}><span class="flex flex-col items-center rounded-2xl border border-line bg-surface py-2 transition"><span class="text-lg font-extrabold leading-tight">{{ d[0] }}</span><span class="text-[0.65rem] font-semibold">{{ d[1] }}</span></span></label>
-        {% endfor %}
-      </div>
-    </fieldset>
 
     {% if f.can_share %}
     {{ share_toggle(checked=f.shared, note="Anyone can tick it off. Points go to whoever does.") }}
@@ -370,6 +359,15 @@
 
     <details class="group mt-3">
       <summary class="flex cursor-pointer list-none items-center gap-2 px-1 py-2 text-sm font-semibold text-muted">{{ icon("sliders", class="size-4") }}More{{ icon("chevron-down", class="size-4 transition-transform group-open:rotate-180") }}</summary>
+    <fieldset class="mt-1">
+      <legend class="px-1 text-xs font-bold uppercase tracking-wider text-muted">Effort · points</legend>
+      <p class="mt-0.5 px-1 text-xs text-muted">Harder things earn more points on the week board.</p>
+      <div class="mt-2 grid grid-cols-5 gap-2">
+        {% for d in [(1, "Trivial"), (2, "Easy"), (3, "Medium"), (4, "Hard"), (5, "Epic")] %}
+        <label class="diff d-{{ d[0] }}"><input type="radio" name="difficulty" value="{{ d[0] }}" class="sr-only" {% if d[0] == f.difficulty %}checked{% endif %}><span class="flex flex-col items-center rounded-2xl border border-line bg-surface py-2 transition"><span class="text-lg font-extrabold leading-tight">{{ d[0] }}</span><span class="text-[0.65rem] font-semibold">{{ d[1] }}</span></span></label>
+        {% endfor %}
+      </div>
+    </fieldset>
       <label class="for-repeating mt-1 flex items-center justify-between rounded-2xl border border-line bg-surface px-4 py-2.5 text-sm font-semibold">
         <span>Starting</span>
         <input type="date" name="start_on" value="{{ f.start_on }}" class="bg-transparent text-right">

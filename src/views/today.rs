@@ -49,6 +49,12 @@ pub struct CardView {
     pub usual: Option<String>,
     pub due_label: Option<String>,
     pub due_tone: &'static str,
+    /// Why it matters right now ("Missed the morning one"), when it does.
+    pub nudge: Option<String>,
+    /// When it's meant for, for cards later today ("Evening", "17:00").
+    pub when: Option<String>,
+    /// Can be done before it's due: "every few days, after the last time".
+    pub early: bool,
     /// Set on the card that was just checked, so it can pop and show the points it earned.
     pub just: bool,
     pub gained: Option<i64>,
@@ -105,6 +111,9 @@ impl CardView {
             usual: None,
             due_label: None,
             due_tone: "none",
+            nudge: None,
+            when: None,
+            early: false,
             just: false,
             gained: None,
             subtasks: Vec::new(),
@@ -229,6 +238,14 @@ pub struct NextUp {
 
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct Today {
+    /// Today, in the order it happens: overdue, now, any time, later.
+    pub lanes: Vec<Lane>,
+    /// Tasks without a date.
+    pub someday: Vec<CardView>,
+    /// Not due today: routines on other days and tasks with a later date, soonest first.
+    pub coming: Vec<CardView>,
+    /// Done today, routines and tasks.
+    pub done: Vec<CardView>,
     /// The most pressing essentials right now (at most three; often none).
     pub next: Vec<NextUp>,
     /// Essentials not finished yet today, for the quick check.
@@ -276,6 +293,14 @@ impl Today {
             .iter()
             .filter(|t| matches!(t.due_tone, "overdue" | "today"))
     }
+}
+
+/// One stretch of Today.
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct Lane {
+    pub key: &'static str,
+    pub title: String,
+    pub cards: Vec<CardView>,
 }
 
 /// What just happened, so the matching card can celebrate.
@@ -343,6 +368,7 @@ pub async fn load(
                     routines.due.push(view);
                 } else {
                     view.state = "later";
+                    view.early = card.rule().is_rolling();
                     if let Some(next) = card.next_due_after(today) {
                         view.next = day::relative_day(next, today);
                         view.next_short = next.format("%a").to_string();
@@ -468,13 +494,82 @@ pub async fn load(
         .map_or(0, |d| d.points);
 
     let open_ids = items.iter().filter(|i| i.done < need(i)).map(|i| i.card_id).collect();
+
+    // Today in the order it happens. Each open card goes where its next step stands now;
+    // what's pressing says why, right on the card.
+    let reasons: HashMap<i64, String> = super::smart::candidates(&ctx, &items, false)
+        .into_iter()
+        .filter(|c| c.score >= crate::domain::smart::THRESHOLD)
+        .map(|c| (c.card_id, c.reason))
+        .collect();
+    let now_part = crate::domain::smart::Part::at(ctx.waking, ctx.now);
+    let mut by_lane: [Vec<(i32, CardView)>; 4] = Default::default();
+    let mut someday = Vec::new();
+    let mut coming: Vec<CardView> = routines.later.clone();
+    for view in routines.due.iter().chain(&tasks.open).cloned() {
+        let mut view = view;
+        let Some(item) = items.iter().find(|i| i.card_id == view.id) else {
+            if view.kind == "task" && view.due_label.is_none() {
+                someday.push(view);
+            } else {
+                coming.push(view);
+            }
+            continue;
+        };
+        let (lane, at) = crate::domain::smart::lane(item, ctx.waking, ctx.profiles.get(&view.id), ctx.now);
+        view.nudge = reasons.get(&view.id).cloned();
+        if lane == crate::domain::smart::Lane::Later {
+            view.when = Some(match item.at {
+                Some(m) => crate::domain::smart::clock(m),
+                None => crate::domain::smart::Part::at(ctx.waking, at).label().to_string(),
+            });
+        } else if let Some(m) = item.at {
+            view.when = Some(crate::domain::smart::clock(m));
+        } else if lane == crate::domain::smart::Lane::Now && at < ctx.now {
+            // Its moment has passed and it's still open: say which.
+            let part = crate::domain::smart::Part::at(ctx.waking, at - 1).label().to_lowercase();
+            view.when = Some(format!("Meant for the {part}"));
+        }
+        let i = match lane {
+            crate::domain::smart::Lane::Overdue => 0,
+            crate::domain::smart::Lane::Now => 1,
+            crate::domain::smart::Lane::AnyTime => 2,
+            crate::domain::smart::Lane::Later => 3,
+        };
+        // Pressing ones first, then by their moment; ties keep the person's order.
+        let key = if view.nudge.is_some() && i == 2 { -1 } else { at };
+        by_lane[i].push((key, view));
+    }
+    coming.sort_by_key(|c| if c.kind == "task" { (c.due_days, c.position) } else { c.sort });
+    let titles = [
+        "Overdue".to_string(),
+        format!("Now · {}", now_part.label()),
+        "Any time today".to_string(),
+        "Later today".to_string(),
+    ];
+    let keys = ["overdue", "now", "anytime", "later"];
+    let lanes = by_lane
+        .into_iter()
+        .enumerate()
+        .filter(|(_, v)| !v.is_empty())
+        .map(|(i, mut v)| {
+            v.sort_by_key(|(k, _)| *k);
+            Lane { key: keys[i], title: titles[i].clone(), cards: v.into_iter().map(|(_, c)| c).collect() }
+        })
+        .collect();
+    let done_list: Vec<CardView> = routines.done.iter().chain(&tasks.done).cloned().collect();
+
     Ok(Today {
+        lanes,
+        someday,
+        coming,
+        done: done_list,
         next,
         open_ids,
         weekday: today.format("%A").to_string(),
         date: today.format("%-d %B").to_string(),
         sort_routine: SortView::new("routine", "Routines", prefs.sort_for("routine")),
-        sort_habit: SortView::new("habit", "Habits", prefs.sort_for("habit")),
+        sort_habit: SortView::new("habit", "Counted", prefs.sort_for("habit")),
         sort_task: SortView::new("task", "Tasks", prefs.sort_for("task")),
         expand_later: routines.due.is_empty() && habits.is_empty() && tasks.open.is_empty(),
         routines,
@@ -630,20 +725,10 @@ impl CardFormView {
         reminders: bool,
     ) -> Self {
         let mut f = Self::blank(today);
-        f.often = match card.kind() {
-            Kind::Task => "once",
-            Kind::Habit => "count",
-            Kind::Routine => "daily",
-        };
+        f.often = card.often();
         if card.kind() == Kind::Routine {
             let rule = card.rule();
             let form = rule.form(card.anchor());
-            f.often = match (rule.unit, rule.every) {
-                (crate::domain::recurrence::Unit::Day, 1) => "daily",
-                (crate::domain::recurrence::Unit::Week, 1 | 2) if form.repeat != "daily" => "days",
-                (crate::domain::recurrence::Unit::Week, 1) => "daily",
-                _ => "every",
-            };
             f.days_every = if rule.every == 2 && rule.unit == crate::domain::recurrence::Unit::Week { "2" } else { "1" };
             f.after = form.after;
             f.repeat = form.repeat;

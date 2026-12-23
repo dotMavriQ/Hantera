@@ -10,38 +10,51 @@
 
   {% include "today._summary" %}
 
-  {% if not (t.routines.due|length == 0) or not (t.routines.done|length == 0) %}
-  {{ ui.section(t.sort_routine, (t.routines.done|length), (t.routines.due|length) + (t.routines.done|length)) }}
-  <ul class="space-y-2" data-sortable="routine">
-    {% for c in t.routines.due %}{{ ui.check_card(c) }}{% endfor %}
-    {% for c in t.routines.done %}{{ ui.check_card(c) }}{% endfor %}
+  {# Today in the order it happens. Routines and tasks share one list: what matters is when. #}
+  {% for lane in t.lanes %}
+  <h2 class="lane-title mb-2 mt-7 flex items-center gap-2 px-1 text-sm font-bold uppercase tracking-wider {% if lane.key == "overdue" %}text-red{% elif lane.key == "now" %}text-fg{% else %}text-muted{% endif %}">
+    {% if lane.key == "overdue" %}{{ ui.icon("flame", class="size-4") }}{% elif lane.key == "now" %}{{ ui.icon("zap", class="size-4") }}{% elif lane.key == "later" %}{{ ui.icon("clock", class="size-4") }}{% else %}{{ ui.icon("sun", class="size-4") }}{% endif %}{{ lane.title }}
+  </h2>
+  <ul class="space-y-2" data-lane="{{ lane.key }}">
+    {% for c in lane.cards %}{{ ui.check_card(c) }}{% endfor %}
   </ul>
-  {% endif %}
+  {% endfor %}
 
   {% if not (t.habits|length == 0) %}
   {{ ui.section(t.sort_habit, 0, 0) }}
-  <ul class="space-y-2" data-sortable="habit">
+  <ul class="tiles" data-sortable="habit">
     {% for c in t.habits %}{{ ui.habit_card(c) }}{% endfor %}
   </ul>
   {% endif %}
 
-  {% if not (t.tasks.open|length == 0) or not (t.tasks.done|length == 0) %}
-  {{ ui.section(t.sort_task, (t.tasks.done|length), (t.tasks.open|length) + (t.tasks.done|length)) }}
-  <ul class="space-y-2" data-sortable="task">
-    {% for c in t.tasks.open %}{{ ui.check_card(c) }}{% endfor %}
-    {% for c in t.tasks.done %}{{ ui.check_card(c) }}{% endfor %}
-  </ul>
+  {% if not (t.done|length == 0) %}
+  <details class="group mt-7" data-keep-open>
+    <summary class="flex cursor-pointer list-none items-center justify-between px-1 py-1 text-sm font-bold uppercase tracking-wider text-muted">
+      <span class="inline-flex items-center gap-2">{{ ui.icon("circle-check", class="size-4") }}Done today</span>
+      <span class="inline-flex items-center gap-1 text-xs tabular-nums">{{ (t.done|length) }}{{ ui.icon("chevron-down", class="size-4 transition-transform group-open:rotate-180") }}</span>
+    </summary>
+    <ul class="mt-2 space-y-2">{% for c in t.done %}{{ ui.check_card(c) }}{% endfor %}</ul>
+  </details>
   {% endif %}
 
-  {% if not (t.routines.later|length == 0) %}
-  <details class="group mt-7" {% if t.expand_later %}open{% endif %}>
+  {% if not (t.someday|length == 0) %}
+  <details class="group mt-3" data-keep-open>
     <summary class="flex cursor-pointer list-none items-center justify-between px-1 py-1 text-sm font-bold uppercase tracking-wider text-muted">
-      <span class="inline-flex items-center gap-2">{{ ui.icon("moon", class="size-4") }}Not today</span>
-      <span class="inline-flex items-center gap-1 text-xs tabular-nums">{{ (t.routines.later|length) }}{{ ui.icon("chevron-down", class="size-4 transition-transform group-open:rotate-180") }}</span>
+      <span class="inline-flex items-center gap-2">{{ ui.icon("list", class="size-4") }}Someday</span>
+      <span class="inline-flex items-center gap-1 text-xs tabular-nums">{{ (t.someday|length) }}{{ ui.icon("chevron-down", class="size-4 transition-transform group-open:rotate-180") }}</span>
     </summary>
-    <ul class="mt-2 space-y-2">
-      {% for c in t.routines.later %}{{ ui.check_card(c) }}{% endfor %}
-    </ul>
+    <p class="mt-1 px-1 text-xs text-muted">No date, no reminders. Give one a date when it's time.</p>
+    <ul class="mt-2 space-y-2" data-sortable="task">{% for c in t.someday %}{{ ui.check_card(c) }}{% endfor %}</ul>
+  </details>
+  {% endif %}
+
+  {% if not (t.coming|length == 0) %}
+  <details class="group mt-3" {% if t.expand_later %}open{% endif %} data-keep-open>
+    <summary class="flex cursor-pointer list-none items-center justify-between px-1 py-1 text-sm font-bold uppercase tracking-wider text-muted">
+      <span class="inline-flex items-center gap-2">{{ ui.icon("calendar", class="size-4") }}Coming up</span>
+      <span class="inline-flex items-center gap-1 text-xs tabular-nums">{{ (t.coming|length) }}{{ ui.icon("chevron-down", class="size-4 transition-transform group-open:rotate-180") }}</span>
+    </summary>
+    <ul class="mt-2 space-y-2">{% for c in t.coming %}{{ ui.check_card(c) }}{% endfor %}</ul>
   </details>
   {% endif %}
 
@@ -49,7 +62,7 @@
   <div class="mt-16 text-center">
     <p class="text-5xl">🌱</p>
     <p class="mt-4 text-lg font-bold">A clean slate</p>
-    <p class="mt-1 text-sm text-muted">Tap <span class="font-bold">+</span> to add your first routine, habit or task.</p>
+    <p class="mt-1 text-sm text-muted">Tap <span class="font-bold">+</span> and say how often. Hantera takes it from there.</p>
   </div>
   {% endif %}
 </main>

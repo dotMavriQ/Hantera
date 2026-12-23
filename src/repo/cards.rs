@@ -95,6 +95,25 @@ impl Card {
         rule.next_due(self.anchor(), day)
     }
 
+    /// The answer to the card sheet's "How often?": once, daily, days, every, count.
+    #[must_use]
+    pub fn often(&self) -> &'static str {
+        use crate::domain::recurrence::Unit;
+        match self.kind() {
+            Kind::Task => "once",
+            Kind::Habit => "count",
+            Kind::Routine => {
+                let rule = self.rule();
+                match (rule.unit, rule.every) {
+                    (Unit::Day, 1) => "daily",
+                    (Unit::Week, 1) if rule.on_weekdays(self.anchor()).len() == 7 => "daily",
+                    (Unit::Week, 1 | 2) => "days",
+                    _ => "every",
+                }
+            }
+        }
+    }
+
     /// What this card will do, for [`crate::domain::plan`].
     #[must_use]
     pub fn plan(&self, reminders: bool) -> crate::domain::plan::Plan {
@@ -660,7 +679,8 @@ pub async fn check(
     let mut times = times.clamp(1, 50);
     match card.kind() {
         Kind::Routine => {
-            if !card.is_due_on(*day) {
+            // "Every few days, after the last time" can be done early: it just moves the next one.
+            if !card.is_due_on(*day) && !card.rule().is_rolling() {
                 return Err(AppError::invalid("This routine isn't due today.").into());
             }
             let done: i64 = completions_on(&mut tx, &[card.id], day)

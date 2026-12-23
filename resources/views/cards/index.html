@@ -6,9 +6,8 @@
   <p class="text-sm font-semibold text-muted">Everything you can see</p>
   <h1 class="text-4xl font-extrabold tracking-tight">Cards</h1>
 </header>
-{% for g in groups %}
+{% for g in groups %}{% if not (g.cards|length == 0) %}
 <h2 class="mb-2 mt-7 px-1 text-sm font-bold uppercase tracking-wider text-muted">{{ g.title }}</h2>
-{% if not (g.cards|length == 0) %}
 <ul class="space-y-2">
   {% for c in g.cards %}
   <li class="d-{{ c.difficulty }} flex items-center gap-3 rounded-card bg-surface p-3 pr-2 shadow-card">
@@ -29,10 +28,8 @@
   </li>
   {% endfor %}
 </ul>
-{% else %}
-<p class="rounded-card border border-dashed border-line-strong p-4 text-center text-sm text-muted">None yet.</p>
-{% endif %}
-{% endfor %}
+{% endif %}{% endfor %}
+{% if (groups|length == 0) %}<p class="mt-7 rounded-card border border-dashed border-line-strong p-4 text-center text-sm text-muted">No cards yet. Tap + to add one.</p>{% endif %}
 
 {% if not (archived|length == 0) %}
 <details id="archived" class="group mt-9">

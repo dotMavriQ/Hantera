@@ -335,6 +335,28 @@
   display: none;
 }
 
+/* Counted cards on Today: tiles. */
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(4.5rem, 1fr)); gap: .9rem .6rem; }
+.tile {
+  position: relative; display: grid; place-items: center; width: 100%; aspect-ratio: 1;
+  border-radius: 1.25rem; background: var(--surface); box-shadow: var(--shadow-card);
+  transition: transform 100ms ease, background-color 160ms ease;
+}
+.tile:active { transform: scale(.92); }
+.tile:not([data-count="0"]) { background: color-mix(in oklab, var(--d), var(--surface) 84%); }
+.tile:disabled { opacity: .55; }
+.tile-count {
+  position: absolute; top: -.35rem; right: -.35rem; display: grid; place-items: center;
+  min-width: 1.5rem; height: 1.5rem; padding: 0 .4rem; border-radius: 999px;
+  background: var(--d); color: var(--bg); font-size: .8rem; font-weight: 800; font-variant-numeric: tabular-nums;
+}
+.tile-count[hidden] { display: none; }
+.tile-undo {
+  position: absolute; top: -.35rem; left: -.35rem; display: grid; place-items: center;
+  width: 1.5rem; height: 1.5rem; border-radius: 999px; background: var(--surface); color: var(--muted);
+  box-shadow: var(--shadow-card);
+}
+
 @view-transition { navigation: auto; }
 /* The bottom bar is the same on every page: it stays put instead of cross-fading. */
 nav[aria-label="Main"] { view-transition-name: main-nav; }

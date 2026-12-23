@@ -38,7 +38,7 @@ impl Part {
     pub const fn label(self) -> &'static str {
         match self {
             Self::Morning => "Morning",
-            Self::Day => "Daytime",
+            Self::Day => "Afternoon",
             Self::Evening => "Evening",
         }
     }
@@ -48,7 +48,14 @@ impl Part {
     }
 
     /// Where this part sits in a waking day.
-    fn window(self, day: Waking) -> (i32, i32) {
+    /// The part of the day `now` falls in (before the day: morning; after: evening).
+    #[must_use]
+    pub fn at(day: Waking, now: i32) -> Self {
+        Self::ALL.into_iter().find(|p| now < p.window(day).1).unwrap_or(Self::Evening)
+    }
+
+    #[must_use]
+    pub fn window(self, day: Waking) -> (i32, i32) {
         let noon = 12 * 60;
         let six = 18 * 60;
         let (a, b) = match self {
@@ -182,6 +189,38 @@ pub fn steps(item: &Item, day: Waking, profile: Option<&Profile>) -> Vec<Step> {
             }
         })
         .collect()
+}
+
+/// Where an open item stands right now, for laying out Today.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Lane {
+    /// A task past its date.
+    Overdue,
+    /// Its moment is now, or has passed and it's still open.
+    Now,
+    /// No particular moment today.
+    AnyTime,
+    /// Its moment comes later today.
+    Later,
+}
+
+/// The lane an item belongs in, and the minute that orders it within (its next step's end,
+/// or for later ones, its start).
+#[must_use]
+pub fn lane(item: &Item, day: Waking, profile: Option<&Profile>, now: i32) -> (Lane, i32) {
+    if matches!(item.need, Need::Overdue(_)) {
+        return (Lane::Overdue, 0);
+    }
+    if item.at.is_none() && item.parts.is_empty() {
+        return (Lane::AnyTime, day.end);
+    }
+    let steps = steps(item, day, profile);
+    let idx = usize::try_from(item.done.max(0)).unwrap_or(0).min(steps.len().saturating_sub(1));
+    match steps.get(idx) {
+        Some(s) if s.open > now => (Lane::Later, s.open),
+        Some(s) => (Lane::Now, s.due),
+        None => (Lane::AnyTime, day.end),
+    }
 }
 
 /// A set-time reminder is a promise: sent at that time whatever the budget, and only once.
@@ -359,7 +398,7 @@ pub fn assess(item: &Item, day: Waking, profile: Option<&Profile>, now: i32, ign
             score = score.max(THRESHOLD + 0.05 * (d.min(14) as f64 / 14.0));
             if d == 1 { "Was due yesterday".to_string() } else { format!("{d} days overdue") }
         }
-        Need::Times(_) if paced => format!("{} of {n} so far, about {expected} by now", item.done),
+        Need::Times(_) if paced => format!("Behind: {} of {n}, about {expected} by now", item.done),
         Need::Times(_) => {
             let which = if n > 1 {
                 item.parts
@@ -542,7 +581,7 @@ mod tests {
         assert!(assess(&water, DAY, None, at(12, 0), 0).is_none());
         assert!(assess(&water, DAY, None, at(15, 30), 0).is_none(), "one behind");
         let c = assess(&water, DAY, None, at(17, 0), 0).unwrap();
-        assert!(c.reason.starts_with("3 of 8 so far, about 5"), "{}", c.reason);
+        assert!(c.reason.starts_with("Behind: 3 of 8, about 5"), "{}", c.reason);
         assert_eq!(c.owed, 2);
     }
 
@@ -668,6 +707,26 @@ mod tests {
         assert!(normal.iter().any(|s| s.1 == 1) && normal.iter().any(|s| s.1 == 2), "{normal:?}");
         assert_eq!(normal.last().unwrap().1, 1, "{normal:?}");
         assert_eq!(normal.iter().filter(|s| s.1 == 1).count(), 2, "teeth, morning and evening: {normal:?}");
+    }
+
+    #[test]
+    fn today_is_laid_out_by_when() {
+        let teeth = Item { card_id: 1, need: Need::Times(2), done: 0, parts: parse_parts(Some("morning,evening")), at: None };
+        // 10:00: the morning one is now; done once, the evening one comes later.
+        assert_eq!(lane(&teeth, DAY, None, at(10, 0)).0, Lane::Now);
+        assert_eq!(lane(&Item { done: 1, ..teeth.clone() }, DAY, None, at(10, 0)), (Lane::Later, at(18, 0)));
+        // 15:00, morning missed: still now, not hidden away.
+        assert_eq!(lane(&teeth, DAY, None, at(15, 0)).0, Lane::Now);
+        let meds = Item { card_id: 2, need: Need::Times(1), done: 0, parts: vec![], at: Some(at(17, 0)) };
+        assert_eq!(lane(&meds, DAY, None, at(10, 0)), (Lane::Later, at(17, 0)));
+        assert_eq!(lane(&meds, DAY, None, at(17, 5)).0, Lane::Now);
+        let water = Item { card_id: 3, need: Need::Times(8), done: 2, parts: vec![], at: None };
+        assert_eq!(lane(&water, DAY, None, at(10, 0)).0, Lane::AnyTime);
+        let rent = Item { card_id: 4, need: Need::Overdue(3), done: 0, parts: vec![], at: None };
+        assert_eq!(lane(&rent, DAY, None, at(10, 0)).0, Lane::Overdue);
+        assert_eq!(Part::at(DAY, at(10, 0)), Part::Morning);
+        assert_eq!(Part::at(DAY, at(13, 0)), Part::Day);
+        assert_eq!(Part::at(DAY, at(23, 0)), Part::Evening);
     }
 
     #[test]

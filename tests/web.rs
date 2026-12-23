@@ -532,6 +532,17 @@ async fn every_other_day_after_the_last_time_moves_with_you(app: Application) {
     assert!(!shower.is_due_on(sat + chrono::Duration::days(1)));
     assert!(shower.is_due_on(sat + chrono::Duration::days(2)));
     assert_eq!(shower.next_due_after(sat), Some(sat + chrono::Duration::days(2)));
+    // Early is fine for this kind: on Sunday (not due) it can still be done, and moves on.
+    app.travel_to(at("2026-12-13T10:00:00Z"));
+    let session = sign_in(&app, "ann@example.test").await;
+    let sun = today(&ann).await;
+    let page = app.get("/").with_cookies_from(&session).await.text();
+    assert!(page.contains("Coming up") && page.contains(r#"aria-label="Do “Shower” early"#), "offered early on Today");
+    app.post(&format!("/cards/{}/check", shower.id)).with_cookies_from(&session).header("sec-fetch-site", "same-origin").await.assert_ok();
+    assert_eq!(card_titled(ann.id, "Shower").await.next_due_after(sun), Some(sun + chrono::Duration::days(2)));
+    app.post(&format!("/cards/{}/undo", shower.id)).with_cookies_from(&session).header("sec-fetch-site", "same-origin").await.assert_ok();
+    app.travel_to(at("2026-12-12T10:00:00Z"));
+    let session = sign_in(&app, "ann@example.test").await;
     // Undo: due again today.
     app.post(&format!("/cards/{}/undo", shower.id)).with_cookies_from(&session).header("sec-fetch-site", "same-origin").await.assert_ok();
     assert!(card_titled(ann.id, "Shower").await.is_due_on(sat));
@@ -559,6 +570,36 @@ async fn a_set_time_is_kept_whatever_the_budget(app: Application) {
     app.travel_to(at("2026-12-11T19:46:00Z"));
     scheduler::tick(&*hantera().await).await.expect("tick");
     assert_eq!(set(&sent().await), 1);
+}
+
+#[laravel::test]
+async fn today_reads_in_the_order_it_happens(app: Application) {
+    // Friday 10:00.
+    app.travel_to(at("2026-12-11T10:00:00Z"));
+    let ann = person("ann@example.test", "Ann").await;
+    let session = sign_in(&app, "ann@example.test").await;
+    for f in [
+        vec![("title", "Make the bed"), ("often", "daily"), ("parts", "morning")],
+        vec![("title", "Water"), ("often", "daily"), ("per_day", "8")],
+        vec![("title", "Meds"), ("often", "daily"), ("at_on", "1"), ("at_time", "17:00")],
+        vec![("title", "Love"), ("often", "count")],
+        vec![("title", "Fix the bike"), ("often", "once")],
+    ] {
+        let mut f = f;
+        f.push(("kind", "routine"));
+        sheet(&app, &session, "/cards", &f).await.assert_redirect();
+    }
+    let _ = ann;
+    let page = app.get("/").with_cookies_from(&session).await.text();
+    let pos = |s: &str| page.find(s).unwrap_or_else(|| panic!("{s} not on Today"));
+    assert!(pos("Now · Morning") < pos("Make the bed"));
+    assert!(pos("Make the bed") < pos("Any time today"));
+    assert!(pos("Any time today") < pos("Water") && pos("Water") < pos("Later today"));
+    assert!(pos("Later today") < pos("Meds") && pos("Meds") < pos("Counted"));
+    assert!(pos("Counted") < pos("Love") && pos("Love") < pos("Someday") && pos("Someday") < pos("Fix the bike"));
+    for gone in [">Routines<", ">Habits<", ">Tasks<", "Next up"] {
+        assert!(!page.contains(gone), "{gone} still on Today");
+    }
 }
 
 #[laravel::test]
