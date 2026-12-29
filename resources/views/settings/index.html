@@ -142,6 +142,38 @@
 </form>
 {% endif %}
 
+{# ── API tokens ── #}
+<h2 id="api" class="mb-2 mt-8 flex items-center gap-2 px-1 text-sm font-bold uppercase tracking-wider text-muted">{{ ui.icon("link", class="size-4") }}API tokens</h2>
+{% if fresh_token is not none %}
+<div class="mb-2 rounded-card bg-green/10 p-4" role="status">
+  <p class="text-sm font-semibold text-green">Copy this token now. It won't be shown again.</p>
+  <input readonly value="{{ fresh_token }}" aria-label="New API token" class="mt-2 w-full rounded-xl border border-line bg-bg px-3 py-2.5 font-mono text-xs">
+  <p class="mt-2 text-xs text-muted">Send it as <span class="font-mono">Authorization: Bearer …</span> to {{ api_url }}</p>
+</div>
+{% endif %}
+<ul class="divide-y divide-line rounded-card bg-surface shadow-card">
+  {% for t in tokens %}
+  <li class="flex items-center gap-3 px-4 py-3">
+    <div class="min-w-0 flex-1">
+      <p class="truncate text-sm font-semibold">{{ t.name }} <span class="font-mono text-xs text-muted">…{{ t.hint }}</span></p>
+      <p class="truncate text-xs text-muted">Made {{ t.made }} · last used {{ t.used }}</p>
+    </div>
+    <form method="post" action="/settings/tokens/{{ t.id }}/revoke" hx-boost="false" data-confirm="Revoke {{ t.name }}? Anything using it stops working.">
+      {{ ui.csrf(shell.csrf) }}
+      <button class="rounded-full px-3 py-2 text-xs font-bold text-red active:bg-sunken" aria-label="Revoke {{ t.name }}">Revoke</button>
+    </form>
+  </li>
+  {% else %}
+  <li class="px-4 py-3 text-xs text-muted">No tokens. A token lets a script or the command line tool act as you.</li>
+  {% endfor %}
+</ul>
+<form method="post" action="/settings/tokens#api" class="mt-2 flex items-center gap-2" hx-boost="false">
+  {{ ui.csrf(shell.csrf) }}
+  <input name="name" required maxlength="60" placeholder="Name, such as laptop" aria-label="Token name" class="min-w-0 flex-1 rounded-xl border border-line bg-surface px-3 py-2.5 text-sm">
+  <button class="rounded-xl bg-fg px-4 py-2.5 text-sm font-bold text-bg">Make a token</button>
+</form>
+<p class="mt-1.5 px-1 text-xs text-muted">A token can do anything you can, until you revoke it. A new password ends them all.</p>
+
 {# ── Password ── #}
 <h2 class="mb-2 mt-8 flex items-center gap-2 px-1 text-sm font-bold uppercase tracking-wider text-muted">{{ ui.icon("key", class="size-4") }}Password</h2>
 <form method="post" action="/settings/password" class="rounded-card bg-surface p-4 shadow-card" hx-boost="false">

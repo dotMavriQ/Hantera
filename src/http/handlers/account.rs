@@ -16,7 +16,7 @@ use super::{
 };
 use crate::{
     support::{AppError, AppResult},
-    repo::{auth as store, push, users},
+    repo::{api_tokens, auth as store, push, users},
     views::{Member, Shell},
 };
 
@@ -248,6 +248,19 @@ struct SettingsPage {
     email: String,
     min: usize,
     audit: Vec<AuditRow>,
+    tokens: Vec<TokenRow>,
+    /// A token just made: shown this once, never again.
+    fresh_token: Option<String>,
+    api_url: String,
+}
+
+#[derive(serde::Serialize)]
+pub struct TokenRow {
+    pub id: i64,
+    pub name: String,
+    pub hint: String,
+    pub made: String,
+    pub used: String,
 }
 
 fn event_label(event: &str) -> &'static str {
@@ -265,6 +278,9 @@ fn event_label(event: &str) -> &'static str {
         "push.subscribed" => "Notifications turned on",
         "push.unsubscribed" => "Notifications turned off",
         "timezone" => "Time zone changed",
+        "token.created" => "API token made",
+        "token.revoked" => "API token revoked",
+        "tokens.revoked" => "API tokens revoked by the new password",
         _ => "Account change",
     }
 }
@@ -280,6 +296,15 @@ pub async fn settings(
     state: AppState,
     me: Me,
     Query(q): Query<SettingsQuery>,
+) -> AppResult<Response> {
+    settings_page(&state, &me, &q, None).await
+}
+
+async fn settings_page(
+    state: &AppState,
+    me: &Me,
+    q: &SettingsQuery,
+    fresh_token: Option<String>,
 ) -> AppResult<Response> {
     let tz = me.user.tz();
     let day = state.clock.today(tz);
@@ -360,6 +385,7 @@ pub async fn settings(
         Some("notifications") => Some("Notification settings saved."),
         Some("sessions") => Some("Signed out."),
         Some("device") => Some("That device won't get notifications any more."),
+        Some("token") => Some("Token revoked. Anything using it is locked out now."),
         _ => None,
     };
     let error = match q.error.as_deref() {
@@ -387,7 +413,53 @@ pub async fn settings(
         email: me.user.email.clone(),
         min: store::MIN_PASSWORD,
         audit,
+        tokens: api_tokens::of_user(me.user.id)
+            .await?
+            .into_iter()
+            .map(|t| TokenRow {
+                id: t.id,
+                name: t.name,
+                hint: t.hint,
+                made: when(t.created_at, tz),
+                used: t.last_used_at.map_or_else(|| "never".into(), |at| when(at, tz)),
+            })
+            .collect(),
+        fresh_token,
+        api_url: state.link("/api/v1"),
     })
+}
+
+#[derive(Deserialize)]
+#[derive(serde::Serialize)]
+pub struct TokenForm {
+    name: String,
+}
+
+/// Makes a token and shows it once, on the settings page itself: it isn't stored anywhere it
+/// could be shown again.
+pub async fn create_token(
+    state: AppState,
+    me: Me,
+    addr: crate::http::middleware::ClientIp,
+    Form(f): Form<TokenForm>,
+) -> AppResult<Response> {
+    let now = state.now();
+    let (token, plain) = api_tokens::create(me.user.id, &f.name, now).await?;
+    store::audit(Some(me.user.id), "token.created", &addr.to_string(), &token.name, now).await?;
+    let q = SettingsQuery { done: None, error: None };
+    settings_page(&state, &me, &q, Some(plain)).await
+}
+
+pub async fn revoke_token(
+    state: AppState,
+    me: Me,
+    addr: crate::http::middleware::ClientIp,
+    Path(id): Path<i64>,
+) -> AppResult<Response> {
+    let now = state.now();
+    let name = api_tokens::revoke(me.user.id, id, now).await?;
+    store::audit(Some(me.user.id), "token.revoked", &addr.to_string(), &name, now).await?;
+    Ok(Redirect::to("/settings?done=token#api").into_response())
 }
 
 #[derive(Deserialize)]
@@ -430,6 +502,10 @@ pub async fn change_password(
     auth.update_password(&laravel::hash::Password::from(f.password.clone())).await?;
     store::end_sessions(me.user.id, Some(&me.session.raw_id)).await?;
     store::audit(Some(me.user.id), "password.changed", "", "", now).await?;
+    // Tokens are keys to the account too: a new password ends them.
+    if api_tokens::revoke_all(me.user.id, now).await? > 0 {
+        store::audit(Some(me.user.id), "tokens.revoked", "", "", now).await?;
+    }
     Ok(Redirect::to("/settings?done=password").into_response())
 }
 

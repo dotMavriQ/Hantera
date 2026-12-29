@@ -398,8 +398,11 @@ pub async fn reset(
         });
     }
     users::set_password(user.id, &laravel::hash::make(&f.password).await?, now).await?;
-    // A new password signs out every device.
+    // A new password signs out every device, and ends every API token.
     store::end_sessions(user.id, None).await?;
+    if crate::repo::api_tokens::revoke_all(user.id, now).await? > 0 {
+        store::audit(Some(user.id), "tokens.revoked", &ip, "", now).await?;
+    }
     store::audit(Some(user.id),
         if purpose == "invite" {
             "invite.accepted"

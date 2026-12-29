@@ -11,6 +11,7 @@ use crate::support::AppError;
 laravel::db::migrations!(fn migrations = "database/migrations");
 
 /// Answers in a sentence, as plain text: htmx shows it in a toast, a plain request just reads it.
+/// Under `/api` the same sentence comes as `{"error": ...}`.
 fn plain(status: StatusCode, message: &str) -> laravel::http::Response {
     let mut response = (status, message.to_string()).into_response();
     response
@@ -39,8 +40,14 @@ pub fn configure() -> ApplicationBuilder {
             });
         })
         .with_errors(|errors, _| {
-            errors.render(|error: &AppError, _request, status| {
-                let mut response = plain(status, &error.to_string());
+            errors.render(|error: &AppError, request, status| {
+                let mut response = if request.path().starts_with("/api/") {
+                    laravel::http::Response::new(
+                        (status, axum::Json(serde_json::json!({ "error": error.to_string() }))).into_response(),
+                    )
+                } else {
+                    plain(status, &error.to_string())
+                };
                 if let AppError::TooMany(wait) = error
                     && let Ok(value) = HeaderValue::from_str(&wait.to_string())
                 {
@@ -53,7 +60,11 @@ pub fn configure() -> ApplicationBuilder {
             });
         })
         .with_routing(|routing, _| {
-            routing.web(routes::web::routes).health("/up");
+            routing
+                .web(routes::web::routes)
+                .api(routes::api::routes)
+                .api_prefix("/api/v1")
+                .health("/up");
         })
 }
 

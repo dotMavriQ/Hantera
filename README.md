@@ -44,6 +44,39 @@ The default server listens on the host's loopback interface. Put an HTTPS revers
 
 Run `docker compose up -d --wait` to apply changes. Keep the original application key private and backed up.
 
+## Scripts and the command line
+
+Hantera has a small JSON API under `/api/v1` for scripts. In Settings, under **API tokens**, make a token and copy it. It's shown once. Send it as `Authorization: Bearer <token>`. A token can do whatever its person can, until it's revoked. A new password ends every token.
+
+| Request | What it does |
+|---|---|
+| `GET /me` | Who the token belongs to, and their today |
+| `GET /cards?q=&due=&kind=&archived=` | Cards you can see. `due` is `YYYY-MM-DD`, `today`, `tomorrow` or `+N` |
+| `POST /cards` | A new card: `title`, and `often` (`once`, `daily`, `days`, `every`, `count`), `due_on`, `at` (`HH:MM`), `subtasks` |
+| `GET`, `PATCH /cards/{id}` | Read or change `title`, `notes`, `due_on`, `at`, `emoji`, `difficulty`, `shared`, `archived` (`null` clears a field) |
+| `POST /cards/{id}/check`, `/undo` | Tick it off (habits: `{"times": n}`), or take that back |
+| `POST /cards/{id}/subtasks`, `PATCH .../subtasks/{sid}` | Add a step, or `{"done": true}` |
+| `GET /lists`, `GET /lists/{id}` | Lists, and one list with its items |
+| `POST /lists/{id}/items`, `PATCH`, `DELETE .../items/{item}` | Add, change (`state`: `open`, `got`, `missing`) or remove an item |
+
+Errors come back as `{"error": "..."}` with the status.
+
+`bin/hantera` wraps the API. It needs only Python 3. Put the address and token in `~/.config/hantera/env` and keep that file private (`chmod 600`):
+
+```sh
+HANTERA_URL=https://hantera.example.org
+HANTERA_TOKEN=hantera_...
+```
+
+```sh
+bin/hantera find parcel
+bin/hantera move 74 tomorrow --at 09:00
+bin/hantera done 74
+bin/hantera buy 3 "2 milk"
+```
+
+Run `bin/hantera --help` for the rest.
+
 ## Back up or migrate
 
 The named volume holds the database. To make a consistent local copy, run the following from the project directory and store the result somewhere private.

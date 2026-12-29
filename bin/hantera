@@ -1,0 +1,285 @@
+#!/usr/bin/env python3
+"""hantera: read and change your Hantera cards and lists from the command line.
+
+Settings come from the file named by HANTERA_ENV (default ~/.config/hantera/env):
+  HANTERA_URL=https://hantera.example.org   the server
+  HANTERA_TOKEN=hantera_...                 a token from Settings -> API tokens
+HANTERA_URL and HANTERA_TOKEN in the environment win over the file.
+
+Days are YYYY-MM-DD, today, tomorrow or +N. Times are HH:MM.
+
+  hantera find [words] [--due today] [--kind task] [--archived]
+  hantera show 74
+  hantera add "Call the bank" --due tomorrow --at 09:00 --step "Find the account number"
+  hantera move 74 tomorrow [--at 10:00 | --no-time]
+  hantera edit 74 --title "..." --notes "..." --emoji 📲
+  hantera done 74 [--times 3]      hantera undo 74
+  hantera step 74 12 [--open]      hantera step-add 74 "Charge it"
+  hantera archive 74               hantera restore 74
+  hantera lists                    hantera items 3
+  hantera buy 3 "2 milk"           hantera got 3 41 [--missing | --open]
+  hantera me
+Add --json to any command for the raw answer.
+"""
+
+import argparse
+import json
+import os
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+
+def settings():
+    env = {}
+    path = Path(os.environ.get("HANTERA_ENV", Path.home() / ".config" / "hantera" / "env"))
+    if path.exists():
+        for line in path.read_text().splitlines():
+            line = line.strip()
+            if line and not line.startswith("#") and "=" in line:
+                key, value = line.split("=", 1)
+                env[key.strip()] = value.strip().strip('"').strip("'")
+    url = os.environ.get("HANTERA_URL") or env.get("HANTERA_URL")
+    token = os.environ.get("HANTERA_TOKEN") or env.get("HANTERA_TOKEN")
+    if not url or not token:
+        sys.exit(f"hantera: set HANTERA_URL and HANTERA_TOKEN in {path} (make a token in Settings -> API tokens)")
+    return url.rstrip("/"), token
+
+
+def call(method, path, body=None):
+    url, token = settings()
+    data = None if body is None else json.dumps(body).encode()
+    req = urllib.request.Request(f"{url}/api/v1{path}", data=data, method=method)
+    req.add_header("Authorization", f"Bearer {token}")
+    req.add_header("Accept", "application/json")
+    req.add_header("User-Agent", "hantera-cli")
+    if data is not None:
+        req.add_header("Content-Type", "application/json")
+    try:
+        with urllib.request.urlopen(req, timeout=20) as res:
+            raw = res.read()
+            return json.loads(raw) if raw else None
+    except urllib.error.HTTPError as e:
+        raw = e.read()
+        try:
+            message = json.loads(raw).get("error") or raw.decode()
+        except (ValueError, AttributeError):
+            message = raw.decode(errors="replace").strip() or e.reason
+        if e.code == 401:
+            message = "the token was refused (revoked, mistyped, or the password changed)"
+        sys.exit(f"hantera: {message} ({e.code})")
+    except urllib.error.URLError as e:
+        sys.exit(f"hantera: can't reach {url}: {e.reason}")
+
+
+# ── Output ───────────────────────────────────────────────────────────────
+
+def mark(card):
+    if card.get("done"):
+        return "✓"
+    if card.get("kind") == "habit" and card.get("count_today"):
+        return str(card["count_today"])
+    return "·"
+
+
+def when(card):
+    bits = []
+    if card.get("due_on"):
+        bits.append(card["due_on"])
+    if card.get("at"):
+        bits.append(card["at"])
+    return " ".join(bits) or card.get("often", "")
+
+
+def card_line(card):
+    steps = card.get("subtasks") or []
+    left = sum(1 for s in steps if not s["done"])
+    extra = f"  [{len(steps) - left}/{len(steps)}]" if steps else ""
+    shared = " (shared)" if card.get("shared") else ""
+    return f"{card['id']:>5}  {mark(card)}  {card['emoji']} {card['title']}{shared}  — {when(card)}{extra}"
+
+
+def print_card(card):
+    print(card_line(card))
+    print(f"       {card['schedule']}")
+    if card.get("notes"):
+        print(f"       Notes: {card['notes']}")
+    if not card.get("mine"):
+        print(f"       Owner: {card['owner']}")
+    if card.get("archived"):
+        print("       Archived")
+    for s in card.get("subtasks") or []:
+        print(f"       [{'x' if s['done'] else ' '}] {s['title']}  (step {s['id']})")
+
+
+def item_line(item):
+    qty = f"{item['quantity']} " if item.get("quantity") else ""
+    state = {"got": "✓", "missing": "✗"}.get(item["state"], "·")
+    note = f"  — {item['note']}" if item.get("note") else ""
+    return f"{item['id']:>5}  {state}  {qty}{item['title']}{note}"
+
+
+# ── Commands ─────────────────────────────────────────────────────────────
+
+def main():
+    p = argparse.ArgumentParser(prog="hantera", description="Your Hantera cards and lists, from the command line.")
+    p.add_argument("--json", action="store_true", help="print the raw JSON answer")
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    sub.add_parser("me")
+    f = sub.add_parser("find", aliases=["ls"])
+    f.add_argument("words", nargs="*")
+    f.add_argument("--due")
+    f.add_argument("--kind", choices=["routine", "habit", "task"])
+    f.add_argument("--archived", action="store_true")
+    s = sub.add_parser("show")
+    s.add_argument("id", type=int)
+    a = sub.add_parser("add")
+    a.add_argument("title")
+    a.add_argument("--often", default="once", choices=["once", "daily", "days", "every", "count"])
+    a.add_argument("--due")
+    a.add_argument("--at")
+    a.add_argument("--notes")
+    a.add_argument("--shared", action="store_true")
+    a.add_argument("--step", action="append", default=[], help="a subtask (repeat for more)")
+    a.add_argument("--weekdays", help="for --often days: mon,wed,fri")
+    a.add_argument("--every", type=int, help="for --often every: every N ...")
+    a.add_argument("--unit", choices=["day", "week", "month"], help="... days, weeks or months")
+    a.add_argument("--after", action="store_true", help="for --often every: count from the last time")
+    m = sub.add_parser("move")
+    m.add_argument("id", type=int)
+    m.add_argument("day")
+    g = m.add_mutually_exclusive_group()
+    g.add_argument("--at")
+    g.add_argument("--no-time", action="store_true")
+    e = sub.add_parser("edit")
+    e.add_argument("id", type=int)
+    e.add_argument("--title")
+    e.add_argument("--notes")
+    e.add_argument("--emoji")
+    e.add_argument("--at")
+    e.add_argument("--no-time", action="store_true")
+    e.add_argument("--difficulty", type=int, choices=range(1, 6))
+    d = sub.add_parser("done")
+    d.add_argument("id", type=int)
+    d.add_argument("--times", type=int)
+    for name in ("undo", "archive", "restore"):
+        sub.add_parser(name).add_argument("id", type=int)
+    st = sub.add_parser("step")
+    st.add_argument("id", type=int)
+    st.add_argument("step", type=int)
+    st.add_argument("--open", action="store_true", help="put it back instead of ticking it off")
+    sa = sub.add_parser("step-add")
+    sa.add_argument("id", type=int)
+    sa.add_argument("title")
+    sub.add_parser("lists")
+    it = sub.add_parser("items")
+    it.add_argument("list", type=int)
+    b = sub.add_parser("buy")
+    b.add_argument("list", type=int)
+    b.add_argument("title")
+    b.add_argument("--note")
+    gt = sub.add_parser("got")
+    gt.add_argument("list", type=int)
+    gt.add_argument("item", type=int)
+    gg = gt.add_mutually_exclusive_group()
+    gg.add_argument("--missing", action="store_true")
+    gg.add_argument("--open", action="store_true")
+
+    args = p.parse_args()
+    out = None
+    show = print_card
+
+    if args.cmd == "me":
+        out = call("GET", "/me")
+        show = lambda me: print(f"{me['name']} <{me['email']}>, {me['timezone']}, today is {me['today']}")
+    elif args.cmd in ("find", "ls"):
+        q = {}
+        if args.words:
+            q["q"] = " ".join(args.words)
+        if args.due:
+            q["due"] = args.due
+        if args.kind:
+            q["kind"] = args.kind
+        if args.archived:
+            q["archived"] = "true"
+        out = call("GET", "/cards" + ("?" + urllib.parse.urlencode(q) if q else ""))
+        show = lambda cards: print("\n".join(card_line(c) for c in cards) or "No cards.")
+    elif args.cmd == "show":
+        out = call("GET", f"/cards/{args.id}")
+    elif args.cmd == "add":
+        body = {"title": args.title, "often": args.often, "shared": args.shared}
+        for key in ("due", "at", "notes"):
+            value = getattr(args, key)
+            if value:
+                body["due_on" if key == "due" else key] = value
+        if args.step:
+            body["subtasks"] = args.step
+        if args.weekdays:
+            body["weekdays"] = [w.strip() for w in args.weekdays.split(",") if w.strip()]
+        if args.every:
+            body["interval"] = args.every
+        if args.unit:
+            body["unit"] = args.unit
+        if args.after:
+            body["after"] = True
+        out = call("POST", "/cards", body)
+    elif args.cmd == "move":
+        body = {"due_on": args.day}
+        if args.at:
+            body["at"] = args.at
+        if args.no_time:
+            body["at"] = None
+        out = call("PATCH", f"/cards/{args.id}", body)
+    elif args.cmd == "edit":
+        body = {}
+        for key in ("title", "notes", "emoji", "at", "difficulty"):
+            value = getattr(args, key)
+            if value is not None:
+                body[key] = value
+        if args.no_time:
+            body["at"] = None
+        if not body:
+            sys.exit("hantera: nothing to change")
+        out = call("PATCH", f"/cards/{args.id}", body)
+    elif args.cmd == "done":
+        out = call("POST", f"/cards/{args.id}/check", {"times": args.times} if args.times else {})
+
+        def show(res):
+            print_card(res["card"])
+            print("       Already done." if res["already_done"] else f"       +{res['points']} points")
+    elif args.cmd == "undo":
+        out = call("POST", f"/cards/{args.id}/undo")
+    elif args.cmd in ("archive", "restore"):
+        out = call("PATCH", f"/cards/{args.id}", {"archived": args.cmd == "archive"})
+    elif args.cmd == "step":
+        out = call("PATCH", f"/cards/{args.id}/subtasks/{args.step}", {"done": not args.open})
+    elif args.cmd == "step-add":
+        out = call("POST", f"/cards/{args.id}/subtasks", {"title": args.title})
+    elif args.cmd == "lists":
+        out = call("GET", "/lists")
+        show = lambda ls: print("\n".join(f"{l['id']:>5}  {l['emoji']} {l['title']}{' (shared)' if l['shared'] else ''}" for l in ls) or "No lists.")
+    elif args.cmd == "items":
+        out = call("GET", f"/lists/{args.list}")
+        show = lambda l: print(f"{l['emoji']} {l['title']}\n" + ("\n".join(item_line(i) for i in l["items"]) or "  Empty."))
+    elif args.cmd == "buy":
+        body = {"title": args.title}
+        if args.note:
+            body["note"] = args.note
+        out = call("POST", f"/lists/{args.list}/items", body)
+        show = lambda i: print(item_line(i))
+    elif args.cmd == "got":
+        state = "missing" if args.missing else "open" if args.open else "got"
+        out = call("PATCH", f"/lists/{args.list}/items/{args.item}", {"state": state})
+        show = lambda i: print(item_line(i))
+
+    if args.json:
+        print(json.dumps(out, indent=2, ensure_ascii=False))
+    elif out is not None:
+        show(out)
+
+
+if __name__ == "__main__":
+    main()

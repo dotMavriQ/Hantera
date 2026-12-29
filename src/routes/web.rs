@@ -54,6 +54,8 @@ pub fn routes(route: &mut Router) {
     route.post("/settings/notifications", account::save_notifications);
     route.post("/settings/sessions/{id}/end", account::end_session);
     route.post("/settings/sessions/end-others", account::end_other_sessions);
+    route.post("/settings/tokens", account::create_token);
+    route.post("/settings/tokens/{id}/revoke", account::revoke_token);
 
     // Push
     route.get("/push/key", pwa::push_key);

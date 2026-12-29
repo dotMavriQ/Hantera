@@ -1,6 +1,7 @@
 //! Hantera's pages and actions, plus the few helpers every handler shares.
 
 pub mod account;
+pub mod api;
 pub mod auth;
 pub mod cards;
 pub mod lists;
