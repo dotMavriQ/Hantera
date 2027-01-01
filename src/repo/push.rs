@@ -35,11 +35,13 @@ pub struct Keys {
 
 /// Push services Hantera will deliver to. Anything else is refused, so a subscription
 /// can't turn the server into a tool for requesting arbitrary URLs.
-const PUSH_HOSTS: [&str; 4] = [
+/// ntfy.sh is a UnifiedPush server, for Android phones without Google's push service.
+const PUSH_HOSTS: [&str; 5] = [
     "fcm.googleapis.com",
     "push.services.mozilla.com",
     "web.push.apple.com",
     "notify.windows.com",
+    "ntfy.sh",
 ];
 
 #[must_use]
@@ -310,6 +312,8 @@ mod tests {
             "https://updates.push.services.mozilla.com/wpush/v2/abc"
         ));
         assert!(endpoint_allowed("https://web.push.apple.com/QK"));
+        assert!(endpoint_allowed("https://ntfy.sh/upAbC123?up=1"));
+        assert!(!endpoint_allowed("https://ntfy.sh.evil.com/up"));
         assert!(!endpoint_allowed("http://fcm.googleapis.com/x"));
         assert!(!endpoint_allowed("https://localhost/x"));
         assert!(!endpoint_allowed("https://169.254.169.254/latest"));
